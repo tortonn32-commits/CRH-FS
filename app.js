@@ -41,10 +41,81 @@
   };
 
   // ==========================================
-  // CLOUD DATABASE & LIVE ANALYTICS (SUPABASE)
+  // CLOUD DATABASE, SILENT PUSH & ADMIN APK BRIDGE
   // ==========================================
   const DEFAULT_SUPABASE_URL = 'https://piimqiybzynnhtvlryxe.supabase.co';
   const DEFAULT_SUPABASE_KEY = 'sb_publishable_XS-i3KEVRFkux0XSEKxZKQ_1XASRwy5';
+  const PRIVATE_ADMIN_PUSH_TOPIC = 'crh_fs_priv_adm_9x4k7m2p';
+  const DEFAULT_PAIRING_EPOCH = '2026-12-08-v2';
+
+  function isNativeAdminApp() {
+    try {
+      if (window.CRHAdminBridge && typeof window.CRHAdminBridge.isAdminApk === 'function') {
+        return !!window.CRHAdminBridge.isAdminApk();
+      }
+      const ua = navigator.userAgent || '';
+      if (ua.includes('CRHAdminAPK/')) return true;
+    } catch (e) {}
+    return false;
+  }
+
+  function detectPlatform() {
+    if (isNativeAdminApp()) return '🛡️ แอปแอดมิน (Android)';
+    const ua = navigator.userAgent || '';
+    const ual = ua.toLowerCase();
+
+    let os = '🌐 เว็บเบราว์เซอร์';
+    if (ual.includes('iphone')) os = '📱 iPhone';
+    else if (ual.includes('ipad')) os = '📱 iPad';
+    else if (ual.includes('android')) os = '🤖 Android';
+    else if (ual.includes('windows')) os = '💻 คอม PC';
+    else if (ual.includes('macintosh') || ual.includes('mac os')) os = '💻 Mac';
+
+    let app = '';
+    const isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+    if (ual.includes('line/')) app = 'LINE';
+    else if (ual.includes('fb_iab') || ual.includes('fban') || ual.includes('fbav') || ual.includes('messenger')) app = 'Messenger/FB';
+    else if (ual.includes('instagram')) app = 'Instagram';
+    else if (isStandalone) app = 'แอปติดตั้ง';
+    else if (ual.includes('edg/')) app = 'Edge';
+    else if (ual.includes('crios') || ual.includes('chrome/')) app = 'Chrome';
+    else if (ual.includes('safari/')) app = 'Safari';
+
+    return app ? `${os} • ${app}` : os;
+  }
+
+  function showLiveToast(title, subtitle, icon = '🔔') {
+    const container = el.liveToastContainer || document.getElementById('liveToastContainer');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = 'pointer-events-auto p-3 rounded-2xl bg-white/95 dark:bg-[#1a1d2d]/95 backdrop-blur-xl border border-emerald-500/30 shadow-xl flex items-start space-x-2.5 text-xs transition-all duration-300';
+    toast.innerHTML = `
+      <span class="w-7 h-7 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-sm shrink-0">${icon}</span>
+      <div class="min-w-0 flex-1">
+        <div class="font-extrabold text-slate-900 dark:text-white truncate">${title}</div>
+        <div class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">${subtitle}</div>
+      </div>
+    `;
+    container.prepend(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(-8px)';
+      setTimeout(() => toast.remove(), 300);
+    }, 4500);
+  }
+
+  function formatRelativeTime(isoStr) {
+    if (!isoStr) return '-';
+    const diffSec = Math.max(0, Math.floor((Date.now() - new Date(isoStr).getTime()) / 1000));
+    if (diffSec < 60) return 'เมื่อสักครู่';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin} นาทีที่แล้ว`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr} ชม.ที่แล้ว`;
+    const d = new Date(isoStr);
+    return d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) + ' ' +
+      d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
+  }
 
   const CloudDB = {
     getConfig() {
@@ -71,35 +142,139 @@
     },
 
     getDeviceId() {
+      try {
+        if (window.CRHAdminBridge && typeof window.CRHAdminBridge.getAdminDeviceId === 'function') {
+          const nativeId = window.CRHAdminBridge.getAdminDeviceId();
+          if (nativeId) return nativeId;
+        }
+      } catch (e) {}
       let id = localStorage.getItem('crh_device_id');
       if (!id) {
-        id = 'dev_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now().toString(36);
+        const prefix = isNativeAdminApp() ? 'admin_apk_' : 'dev_';
+        id = prefix + Math.random().toString(36).substring(2, 9) + '_' + Date.now().toString(36);
         localStorage.setItem('crh_device_id', id);
       }
       return id;
     },
 
-    async logVisit(activeUser) {
+    async fetchPairingEpoch() {
+      if (!this.isConfigured()) return DEFAULT_PAIRING_EPOCH;
+      try {
+        const cfg = this.getConfig();
+        const res = await fetch(`${cfg.url}/rest/v1/crh_app_settings?key=eq.pairing_epoch&select=value`, {
+          headers: { 'apikey': cfg.key, 'Authorization': `Bearer ${cfg.key}` }
+        });
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows.length > 0 && rows[0].value) {
+            return String(rows[0].value);
+          }
+        }
+      } catch (e) {}
+      return DEFAULT_PAIRING_EPOCH;
+    },
+
+    async sendSilentPushToAdmin({ eventType = 'visit', nickname = '', realName = '', platform = '', force = false }) {
+      // Never notify when the Admin APK user themselves is just browsing their own app (unless testing)
+      if (isNativeAdminApp() && !force) return;
+
+      // Smart 10-minute cooldown for passive repeat 'visit' refreshes on the same device
+      if (eventType === 'visit' && !force) {
+        try {
+          const key = 'crh_push_cd_' + nickname;
+          const lastTs = parseInt(sessionStorage.getItem(key) || '0', 10);
+          if (Date.now() - lastTs < 10 * 60 * 1000) return;
+          sessionStorage.setItem(key, String(Date.now()));
+        } catch (e) {}
+      }
+
+      const timeStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
+      let title = `👀 เข้าดูตารางเวร: คุณ${nickname}`;
+      let priority = 3;
+      let tags = ['eyes'];
+
+      if (eventType === 'onboard_pair') {
+        title = `🎉 จับคู่ชื่อเข้าใช้ใหม่: คุณ${nickname}`;
+        priority = 4;
+        tags = ['tada', 'hospital'];
+      } else if (eventType === 'update_pair') {
+        title = `🔗 อัปเดตจับคู่ชื่อ: คุณ${nickname}`;
+        priority = 4;
+        tags = ['link'];
+      } else if (eventType === 'switch_user') {
+        title = `🔄 สลับดูตารางเวร: คุณ${nickname}`;
+        priority = 3;
+        tags = ['arrows_counterclockwise'];
+      } else if (eventType === 'test') {
+        title = `🔔 ทดสอบแจ้งเตือนแอดมินสำเร็จ!`;
+        priority = 4;
+        tags = ['white_check_mark', 'bell'];
+      }
+
+      const lines = [];
+      if (realName) lines.push(`ชื่อจริง: ${realName}`);
+      lines.push(`อุปกรณ์: ${platform || detectPlatform()} • ${timeStr}`);
+
+      try {
+        await fetch('https://ntfy.sh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: PRIVATE_ADMIN_PUSH_TOPIC,
+            title,
+            message: lines.join('\n'),
+            priority,
+            tags
+          })
+        });
+      } catch (e) {
+        // Silent fail so public users never see any error
+      }
+    },
+
+    async logVisit(activeUser, opts = {}) {
       const deviceId = this.getDeviceId();
       const timestamp = new Date().toISOString();
+      const platform = detectPlatform();
+      const eventType = opts.eventType || 'visit';
+      const staff = (typeof window.getResolvedStaff === 'function') ? window.getResolvedStaff(activeUser) : {};
+      const realName = opts.realName || staff.realName || '';
+      const displayNick = staff.nickname || activeUser || 'ไม่ระบุ';
 
-      // 1. Record locally for instant offline stats
+      // 1. Fire silent push notification to Admin APK
+      if (!isNativeAdminApp() || opts.forceNotify) {
+        this.sendSilentPushToAdmin({
+          eventType,
+          nickname: displayNick,
+          realName,
+          platform,
+          force: !!opts.forceNotify
+        });
+      }
+
+      // Don't pollute colleague usage stats with Admin APK's own monitoring refreshes
+      if (isNativeAdminApp() && !opts.logAdminVisit) return;
+
+      // 2. Record locally
       try {
         let localLogs = JSON.parse(localStorage.getItem('crh_local_analytics') || '[]');
         localLogs.unshift({
           device_id: deviceId,
-          active_user: activeUser || 'เอ็ม',
+          active_user: displayNick,
+          real_name: realName,
+          platform,
+          event_type: eventType,
           created_at: timestamp
         });
         if (localLogs.length > 200) localLogs = localLogs.slice(0, 200);
         localStorage.setItem('crh_local_analytics', JSON.stringify(localLogs));
       } catch (e) {}
 
-      // 2. If Supabase configured, post to cloud
+      // 3. Record to Supabase Cloud
       if (this.isConfigured()) {
         try {
           const cfg = this.getConfig();
-          await fetch(`${cfg.url}/rest/v1/crh_analytics`, {
+          const res = await fetch(`${cfg.url}/rest/v1/crh_analytics`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -109,12 +284,28 @@
             },
             body: JSON.stringify({
               device_id: deviceId,
-              active_user: activeUser || 'ไม่ระบุ'
+              active_user: displayNick,
+              real_name: realName || null,
+              platform,
+              event_type: eventType
             })
           });
-        } catch (err) {
-          console.warn('Analytics cloud sync error:', err);
-        }
+          if (!res.ok && res.status === 400) {
+            await fetch(`${cfg.url}/rest/v1/crh_analytics`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'apikey': cfg.key,
+                'Authorization': `Bearer ${cfg.key}`,
+                'Prefer': 'return=minimal'
+              },
+              body: JSON.stringify({
+                device_id: deviceId,
+                active_user: displayNick
+              })
+            });
+          }
+        } catch (err) {}
       }
     },
 
@@ -122,7 +313,7 @@
       if (!this.isConfigured()) return null;
       try {
         const cfg = this.getConfig();
-        const res = await fetch(`${cfg.url}/rest/v1/crh_name_mappings?select=nickname,real_name`, {
+        const res = await fetch(`${cfg.url}/rest/v1/crh_name_mappings?select=nickname,real_name,device_id,updated_at`, {
           headers: {
             'apikey': cfg.key,
             'Authorization': `Bearer ${cfg.key}`
@@ -130,28 +321,56 @@
         });
         if (res.ok) {
           const data = await res.json();
-          if (Array.isArray(data) && data.length > 0) {
-            const map = { "เอ็ม": "จุรีพร ผาบสุวรรณ์" };
+          if (Array.isArray(data)) {
+            const map = {};
+            if (isNativeAdminApp()) {
+              map['เอ็ม'] = 'จุรีพร ผาบสุวรรณ์';
+            }
             data.forEach(item => {
               if (item.nickname && item.real_name) {
                 map[item.nickname] = item.real_name;
               }
             });
             localStorage.setItem('crh_staff_name_map', JSON.stringify(map));
-            return map;
+            return { map, rawRows: data };
           }
         }
-      } catch (err) {
-        console.warn('Fetch mappings error:', err);
-      }
+      } catch (err) {}
       return null;
+    },
+
+    async saveSingleMapping(nickname, realName) {
+      const currentMap = window.getNameMapping();
+      currentMap[nickname] = realName;
+      localStorage.setItem('crh_staff_name_map', JSON.stringify(currentMap));
+
+      if (!this.isConfigured()) return { success: true, cloud: false };
+      try {
+        const cfg = this.getConfig();
+        const res = await fetch(`${cfg.url}/rest/v1/crh_name_mappings?on_conflict=nickname`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': cfg.key,
+            'Authorization': `Bearer ${cfg.key}`,
+            'Prefer': 'resolution=merge-duplicates'
+          },
+          body: JSON.stringify([{
+            nickname,
+            real_name: realName,
+            device_id: this.getDeviceId(),
+            updated_at: new Date().toISOString()
+          }])
+        });
+        return { success: res.ok, cloud: res.ok };
+      } catch (err) {
+        return { success: false, cloud: false, error: err };
+      }
     },
 
     async saveNameMappings(map) {
       localStorage.setItem('crh_staff_name_map', JSON.stringify(map));
-      if (!this.isConfigured()) {
-        return { success: true, cloud: false };
-      }
+      if (!this.isConfigured()) return { success: true, cloud: false };
 
       try {
         const cfg = this.getConfig();
@@ -161,12 +380,14 @@
             rows.push({
               nickname,
               real_name,
+              device_id: this.getDeviceId(),
               updated_at: new Date().toISOString()
             });
           }
         }
+        if (rows.length === 0) return { success: true, cloud: true };
 
-        const res = await fetch(`${cfg.url}/rest/v1/crh_name_mappings`, {
+        const res = await fetch(`${cfg.url}/rest/v1/crh_name_mappings?on_conflict=nickname`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -177,10 +398,34 @@
           body: JSON.stringify(rows)
         });
 
-        return { success: res.ok, cloud: true };
+        return { success: res.ok, cloud: res.ok };
       } catch (err) {
-        console.error('Save mappings error:', err);
         return { success: false, cloud: false, error: err };
+      }
+    },
+
+    async triggerGlobalForceReset() {
+      if (!this.isConfigured()) return false;
+      try {
+        const cfg = this.getConfig();
+        const headers = {
+          'Content-Type': 'application/json',
+          'apikey': cfg.key,
+          'Authorization': `Bearer ${cfg.key}`
+        };
+        const newEpoch = 'reset-' + Date.now();
+        await fetch(`${cfg.url}/rest/v1/crh_app_settings?on_conflict=key`, {
+          method: 'POST',
+          headers: Object.assign({ 'Prefer': 'resolution=merge-duplicates' }, headers),
+          body: JSON.stringify([{ key: 'pairing_epoch', value: newEpoch, updated_at: new Date().toISOString() }])
+        });
+        await fetch(`${cfg.url}/rest/v1/crh_analytics?id=gt.0`, { method: 'DELETE', headers });
+        await fetch(`${cfg.url}/rest/v1/crh_name_mappings?nickname=neq.__none__`, { method: 'DELETE', headers });
+        localStorage.setItem('crh_pairing_epoch', newEpoch);
+        localStorage.setItem('crh_staff_name_map', JSON.stringify({ 'เอ็ม': 'จุรีพร ผาบสุวรรณ์' }));
+        return true;
+      } catch (e) {
+        return false;
       }
     },
 
@@ -188,36 +433,36 @@
       if (this.isConfigured()) {
         try {
           const cfg = this.getConfig();
-          const res = await fetch(`${cfg.url}/rest/v1/crh_analytics?select=device_id,active_user,created_at&order=created_at.desc&limit=150`, {
-            headers: {
-              'apikey': cfg.key,
-              'Authorization': `Bearer ${cfg.key}`
+          const headers = { 'apikey': cfg.key, 'Authorization': `Bearer ${cfg.key}` };
+          const [resLogs, resMaps] = await Promise.all([
+            fetch(`${cfg.url}/rest/v1/crh_analytics?select=id,device_id,active_user,real_name,platform,event_type,created_at&order=created_at.desc&limit=300`, { headers }),
+            fetch(`${cfg.url}/rest/v1/crh_name_mappings?select=nickname,real_name,device_id,updated_at`, { headers })
+          ]);
+          if (resLogs.ok) {
+            const rows = await resLogs.json();
+            const mappings = resMaps.ok ? await resMaps.json() : [];
+            const mapObj = {};
+            if (Array.isArray(mappings)) {
+              mappings.forEach(m => {
+                if (m.nickname && m.real_name) mapObj[m.nickname] = m.real_name;
+              });
             }
-          });
-          if (res.ok) {
-            const rows = await res.json();
-            const totalViews = rows.length;
-            const uniqueDevices = new Set(rows.map(r => r.device_id)).size;
             return {
               cloud: true,
-              totalViews: totalViews >= 150 ? '150+' : totalViews,
-              uniqueUsers: uniqueDevices,
-              recentLogs: rows.slice(0, 20)
+              rows: Array.isArray(rows) ? rows : [],
+              mappings: mapObj,
+              mappingRows: Array.isArray(mappings) ? mappings : []
             };
           }
-        } catch (e) {
-          console.warn('Get cloud analytics error, falling back to local:', e);
-        }
+        } catch (e) {}
       }
 
-      // Fallback to local logs
       const local = JSON.parse(localStorage.getItem('crh_local_analytics') || '[]');
-      const unique = new Set(local.map(r => r.device_id)).size;
       return {
         cloud: false,
-        totalViews: local.length,
-        uniqueUsers: unique,
-        recentLogs: local.slice(0, 20)
+        rows: local,
+        mappings: window.getNameMapping(),
+        mappingRows: []
       };
     }
   };
@@ -240,6 +485,23 @@
     cacheElements();
     initTheme();
 
+    // Detect Exclusive Native Admin APK vs Public Web Visitor
+    state.isNativeAdmin = isNativeAdminApp();
+    if (state.isNativeAdmin) {
+      state.isAdmin = true;
+      if (el.tabAdminBtn) {
+        el.tabAdminBtn.classList.remove('hidden');
+        el.tabAdminBtn.classList.add('flex');
+      }
+      if (el.adminTopBarBanner) el.adminTopBarBanner.classList.remove('hidden');
+      if (el.resetMappingBtn) el.resetMappingBtn.classList.remove('hidden');
+    } else {
+      state.isAdmin = false;
+      sessionStorage.removeItem('crh_is_admin');
+      if (el.tabAdminBtn) el.tabAdminBtn.classList.add('hidden');
+      if (el.adminTopBarBanner) el.adminTopBarBanner.classList.add('hidden');
+    }
+
     // 0. Initialize active month (Supports 2569-11 and 2569-12)
     const savedMonth = localStorage.getItem('crh_active_month');
     const now = new Date();
@@ -250,24 +512,38 @@
     }
     state.selectedDate = getInitialDate();
 
-    // 1. Try fetching latest cloud name mappings if connected
-    const cloudMap = await CloudDB.fetchNameMappings();
-    if (cloudMap) {
-      console.log('CRH-FS: Synced name mappings from Supabase cloud');
+    // 1. Check Cloud Pairing Epoch (Force fresh re-pairing for all public users when epoch changes)
+    const activeEpoch = await CloudDB.fetchPairingEpoch();
+    const localEpoch = localStorage.getItem('crh_pairing_epoch');
+    if (localEpoch !== activeEpoch) {
+      if (!state.isNativeAdmin) {
+        localStorage.removeItem('crh_active_user');
+        localStorage.removeItem('crh_default_user_profile');
+        localStorage.removeItem('crh_user_onboarded');
+      }
+      localStorage.removeItem('crh_staff_name_map');
+      localStorage.removeItem('crh_local_analytics');
+      localStorage.setItem('crh_pairing_epoch', activeEpoch);
     }
 
-    // 2. Check if this device has an onboarded user
-    const savedUser = localStorage.getItem('crh_active_user') || localStorage.getItem('crh_default_user_profile');
-    const isFirstTime = !savedUser;
+    // 2. Fetch latest cloud name mappings
+    await CloudDB.fetchNameMappings();
 
-    if (isFirstTime) {
-      state.currentUser = 'เอ็ม'; // Temporary placeholder for initial DOM rendering
+    // 3. Check onboarding status
+    const savedUser = localStorage.getItem('crh_active_user') || localStorage.getItem('crh_default_user_profile');
+    const isOnboarded = (localStorage.getItem('crh_user_onboarded') === 'true') && !!savedUser;
+
+    if (state.isNativeAdmin) {
+      state.currentUser = savedUser || 'เอ็ม';
+      localStorage.setItem('crh_active_user', state.currentUser);
+      localStorage.setItem('crh_user_onboarded', 'true');
+    } else if (!isOnboarded) {
+      state.currentUser = 'เอ็ม'; // Temporary background render before modal opens
     } else {
       state.currentUser = savedUser;
+      // Only log returning visit AFTER user has genuinely paired their name
+      CloudDB.logVisit(state.currentUser, { eventType: 'visit' });
     }
-
-    // 3. Log visit analytics
-    CloudDB.logVisit(state.currentUser);
 
     loadScheduleData();
     bindEvents();
@@ -277,18 +553,20 @@
     updateMonthSwitcherUI();
     setupSheetUploader();
 
-    // 4. In-App Browser & Install guidance pop-up (for LINE / Facebook Messenger)
-    const isInstalled = (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true || document.referrer.includes('android-app://'));
-    const isInAppDismissed = (localStorage.getItem('crh_fs_inapp_guide_dismissed') === '1');
-
-    if (!isInstalled && !isInAppDismissed) {
-      showInAppModal(() => {
-        if (isFirstTime) {
-          showOnboardingModal();
-        }
-      });
-    } else if (isFirstTime) {
+    // 4. If Native Admin APK: keep top live bar & dashboard synced automatically
+    if (state.isNativeAdmin) {
+      refreshAdminLiveStatus();
+      setInterval(refreshAdminLiveStatus, 15000);
+    } else if (!isOnboarded) {
+      // Force fresh Name Pairing Modal immediately for all public visitors
       showOnboardingModal();
+    } else {
+      // Optional install guide only for already-onboarded users in LINE/Messenger
+      const isInstalled = (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true || document.referrer.includes('android-app://'));
+      const isInAppDismissed = (localStorage.getItem('crh_fs_inapp_guide_dismissed') === '1');
+      if (!isInstalled && !isInAppDismissed && isInAppBrowser()) {
+        showInAppModal();
+      }
     }
   }
 
@@ -407,25 +685,27 @@
     el.saveMappingBtn = document.getElementById('saveMappingBtn');
     el.resetMappingBtn = document.getElementById('resetMappingBtn');
 
-    // Admin & Analytics Elements
+    // Admin & Analytics Elements (Exclusive to Admin APK)
+    el.adminTopBarBanner = document.getElementById('adminTopBarBanner');
+    el.adminTopBarSummary = document.getElementById('adminTopBarSummary');
+    el.liveToastContainer = document.getElementById('liveToastContainer');
     el.tabAdminBtn = document.getElementById('tabAdminBtn');
     el.tabContentAdmin = document.getElementById('tabContentAdmin');
     el.adminLockBadge = document.getElementById('adminLockBadge');
     el.mappingAdminBanner = document.getElementById('mappingAdminBanner');
     el.adminLockedView = document.getElementById('adminLockedView');
     el.adminUnlockedView = document.getElementById('adminUnlockedView');
-    el.adminPinInput = document.getElementById('adminPinInput');
-    el.adminLoginBtn = document.getElementById('adminLoginBtn');
+    el.adminTodayUsers = document.getElementById('adminTodayUsers');
     el.adminTotalViews = document.getElementById('adminTotalViews');
     el.adminUniqueUsers = document.getElementById('adminUniqueUsers');
     el.adminCloudStatusBadge = document.getElementById('adminCloudStatusBadge');
+    el.adminRollCallGrid = document.getElementById('adminRollCallGrid');
+    el.adminPeopleCardsList = document.getElementById('adminPeopleCardsList');
+    el.adminActiveCountLabel = document.getElementById('adminActiveCountLabel');
     el.adminRecentVisitorsList = document.getElementById('adminRecentVisitorsList');
     el.refreshAnalyticsBtn = document.getElementById('refreshAnalyticsBtn');
-    el.supabaseUrlInput = document.getElementById('supabaseUrlInput');
-    el.supabaseKeyInput = document.getElementById('supabaseKeyInput');
-    el.saveSupabaseConfigBtn = document.getElementById('saveSupabaseConfigBtn');
-    el.changeAdminPinBtn = document.getElementById('changeAdminPinBtn');
-    el.adminLogoutBtn = document.getElementById('adminLogoutBtn');
+    el.adminTestPushBtn = document.getElementById('adminTestPushBtn');
+    el.adminResetAllBtn = document.getElementById('adminResetAllBtn');
 
     // Excel Uploader Modal
     el.uploadExcelModal = document.getElementById('uploadExcelModal');
@@ -758,7 +1038,7 @@
       el.closeUserModalBtn.addEventListener('click', () => closeModalWithHistory(el.userModal));
     }
 
-    // User Modal Tabs (3 Tabs)
+    // User Modal Tabs
     if (el.tabSwitchUserBtn) {
       el.tabSwitchUserBtn.addEventListener('click', () => setUserModalTab('switch'));
     }
@@ -766,41 +1046,18 @@
       el.tabNameMappingBtn.addEventListener('click', () => setUserModalTab('mapping'));
     }
     if (el.tabAdminBtn) {
-      el.tabAdminBtn.addEventListener('click', () => setUserModalTab('admin'));
-    }
-
-    // Admin Login / Unlock
-    if (el.adminLoginBtn) {
-      el.adminLoginBtn.addEventListener('click', () => {
-        const pin = el.adminPinInput ? el.adminPinInput.value.trim() : '';
-        const MASTER_ADMIN_PIN = '0612';
-        if (pin === MASTER_ADMIN_PIN) {
-          state.isAdmin = true;
-          sessionStorage.setItem('crh_is_admin', 'true');
-          renderAdminDashboard();
-          renderNameMappingSetup();
-        } else {
-          alert('รหัส PIN แอดมินไม่ถูกต้องครับ');
-          if (el.adminPinInput) {
-            el.adminPinInput.value = '';
-            el.adminPinInput.focus();
-          }
-        }
+      el.tabAdminBtn.addEventListener('click', () => {
+        if (state.isNativeAdmin) setUserModalTab('admin');
       });
     }
 
-    if (el.adminPinInput) {
-      el.adminPinInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && el.adminLoginBtn) {
-          el.adminLoginBtn.click();
-        }
-      });
-    }
-
-    // Admin Logout
-    if (el.adminLogoutBtn) {
-      el.adminLogoutBtn.addEventListener('click', () => {
-        lockAdmin();
+    // Exclusive Admin APK Top Quick Banner
+    if (el.adminTopBarBanner) {
+      el.adminTopBarBanner.addEventListener('click', () => {
+        if (!state.isNativeAdmin) return;
+        renderUserModalContent();
+        setUserModalTab('admin');
+        openModalWithHistory(el.userModal);
       });
     }
 
@@ -808,40 +1065,54 @@
     if (el.refreshAnalyticsBtn) {
       el.refreshAnalyticsBtn.addEventListener('click', () => {
         renderAdminDashboard();
+        showLiveToast('อัปเดตข้อมูลล่าสุดแล้ว', 'ดึงยอดผู้เข้าใช้งานสดจาก Cloud เรียบร้อย', '🔄');
       });
     }
 
-    // Save Supabase Config
-    if (el.saveSupabaseConfigBtn) {
-      el.saveSupabaseConfigBtn.addEventListener('click', async () => {
-        const url = el.supabaseUrlInput ? el.supabaseUrlInput.value.trim() : '';
-        const key = el.supabaseKeyInput ? el.supabaseKeyInput.value.trim() : '';
-        if (!url || !key) {
-          alert('กรุณากรอกทั้ง Project URL และ Anon Key ให้ครบถ้วนครับ');
-          return;
+    // Admin Test Push Notification Button
+    if (el.adminTestPushBtn) {
+      el.adminTestPushBtn.addEventListener('click', async () => {
+        el.adminTestPushBtn.disabled = true;
+        el.adminTestPushBtn.textContent = '⏳ กำลังยิงสัญญาณแจ้งเตือน...';
+        try {
+          if (window.CRHAdminBridge && typeof window.CRHAdminBridge.triggerTestNotification === 'function') {
+            window.CRHAdminBridge.triggerTestNotification();
+          }
+          await CloudDB.sendSilentPushToAdmin({
+            eventType: 'test',
+            nickname: state.currentUser || 'เอ็ม',
+            realName: 'ทดสอบระบบแจ้งเตือนแอดมิน',
+            platform: detectPlatform(),
+            force: true
+          });
+          showLiveToast('ส่งสัญญาณทดสอบแล้ว!', 'กรุณาดูแถบแจ้งเตือนด้านบนของมือถือครับ', '🔔');
+        } finally {
+          setTimeout(() => {
+            el.adminTestPushBtn.disabled = false;
+            el.adminTestPushBtn.textContent = '🔔 ทดสอบเด้งแจ้งเตือนเข้าเครื่องฉันตอนนี้';
+          }, 1500);
         }
-        CloudDB.setConfig(url, key);
-        alert('บันทึกการตั้งค่า Supabase แล้ว! กำลังทดสอบเชื่อมต่อ...');
-        await CloudDB.logVisit(state.currentUser);
-        await renderAdminDashboard();
       });
     }
 
-    // Change Admin PIN
-    if (el.changeAdminPinBtn) {
-      el.changeAdminPinBtn.addEventListener('click', () => {
-        const currentPin = localStorage.getItem('crh_admin_pin') || '2569';
-        const verifyPin = prompt('กรุณายืนยันรหัส PIN เดิม:');
-        if (verifyPin !== currentPin) {
-          alert('รหัส PIN เดิมไม่ถูกต้องครับ');
+    // Admin Global Force Re-pair & Reset Stats Button
+    if (el.adminResetAllBtn) {
+      el.adminResetAllBtn.addEventListener('click', async () => {
+        if (!confirm('ยืนยันสั่งรีเซ็ตระบบกลาง?\n\n• ทุกคนที่เปิดเว็บใหม่จะถูกบังคับให้จับคู่ชื่อใหม่ทั้งหมด\n• ล้างสถิติผู้เข้าใช้งานเก่าเพื่อเริ่มนับยอดใหม่จาก 0')) {
           return;
         }
-        const newPin = prompt('กำหนดรหัส PIN แอดมินใหม่ (4-6 หลัก):');
-        if (newPin && newPin.trim().length >= 4) {
-          localStorage.setItem('crh_admin_pin', newPin.trim());
-          alert('เปลี่ยนรหัส PIN แอดมินเรียบร้อยแล้ว จดจำรหัสนี้ไว้ใช้นะครับ');
-        } else if (newPin !== null) {
-          alert('รหัส PIN ต้องมีความยาวอย่างน้อย 4 หลักครับ');
+        el.adminResetAllBtn.disabled = true;
+        el.adminResetAllBtn.textContent = '⏳ กำลังรีเซ็ตฐานข้อมูลกลาง...';
+        const ok = await CloudDB.triggerGlobalForceReset();
+        el.adminResetAllBtn.disabled = false;
+        el.adminResetAllBtn.textContent = '🔄 บังคับทุกคนจับคู่ชื่อใหม่ & ล้างสถิติเริ่มนับ 0 ใหม่';
+        if (ok) {
+          loadScheduleData();
+          renderAll();
+          await renderAdminDashboard();
+          showLiveToast('รีเซ็ตระบบกลางสำเร็จ!', 'ทุกคนที่เข้าเว็บต่อจากนี้จะต้องจับคู่ชื่อใหม่ทั้งหมด', '✅');
+        } else {
+          alert('ไม่สามารถติดต่อฐานข้อมูล Cloud ได้ กรุณาตรวจสอบอินเทอร์เน็ตครับ');
         }
       });
     }
@@ -893,25 +1164,40 @@
       el.closeUploadModalBtn.addEventListener('click', () => closeModalWithHistory(el.uploadExcelModal));
     }
 
-    // First-Time Onboarding Modal Events
+    // First-Time Onboarding Modal Events (Requires BOTH Nickname & Real Name Pairing)
+    function updateOnboardingButtonState() {
+      const chosenNick = el.onboardingNicknameSelect ? el.onboardingNicknameSelect.value : '';
+      const chosenReal = el.onboardingRealNameSelect ? el.onboardingRealNameSelect.value : '';
+      if (!el.onboardingSubmitBtn) return;
+
+      if (!chosenNick) {
+        el.onboardingSubmitBtn.disabled = true;
+        el.onboardingSubmitBtn.className = 'w-full py-2.5 rounded-xl bg-slate-200 dark:bg-white/10 text-slate-400 dark:text-slate-500 font-bold text-xs cursor-not-allowed transition-all';
+        el.onboardingSubmitBtn.textContent = '1. กรุณาเลือกชื่อเล่นของคุณก่อน';
+      } else if (!chosenReal) {
+        el.onboardingSubmitBtn.disabled = true;
+        el.onboardingSubmitBtn.className = 'w-full py-2.5 rounded-xl bg-slate-200 dark:bg-white/10 text-slate-400 dark:text-slate-500 font-bold text-xs cursor-not-allowed transition-all';
+        el.onboardingSubmitBtn.textContent = '2. กรุณาเลือกชื่อ-นามสกุลจริงเพื่อจับคู่';
+      } else {
+        el.onboardingSubmitBtn.disabled = false;
+        el.onboardingSubmitBtn.className = 'w-full py-2.5 rounded-xl bg-coral-500 hover:bg-coral-600 text-white font-bold text-xs shadow-md shadow-coral-500/25 active:scale-95 transition-all cursor-pointer';
+        el.onboardingSubmitBtn.textContent = `🚀 ยืนยันจับคู่ชื่อ & ดูตารางเวรคุณ${chosenNick}`;
+      }
+    }
+
     if (el.onboardingNicknameSelect) {
       el.onboardingNicknameSelect.addEventListener('change', () => {
         const chosenNick = el.onboardingNicknameSelect.value;
         if (!chosenNick) {
           if (el.onboardingRealNameSection) el.onboardingRealNameSection.classList.add('hidden');
-          if (el.onboardingSubmitBtn) {
-            el.onboardingSubmitBtn.disabled = true;
-            el.onboardingSubmitBtn.className = 'w-full py-2.5 rounded-xl bg-slate-200 dark:bg-white/10 text-slate-400 dark:text-slate-500 font-bold text-xs cursor-not-allowed transition-all';
-            el.onboardingSubmitBtn.textContent = 'กรุณาเลือกชื่อของคุณก่อน';
-          }
+          updateOnboardingButtonState();
           return;
         }
 
-        // Show Real Name Section
         if (el.onboardingRealNameSection) el.onboardingRealNameSection.classList.remove('hidden');
 
         const currentMap = window.getNameMapping();
-        const existingReal = currentMap[chosenNick] || '';
+        const existingReal = currentMap[chosenNick] || (chosenNick === 'เอ็ม' ? 'จุรีพร ผาบสุวรรณ์' : '');
 
         if (el.onboardingRealNameSelect) {
           el.onboardingRealNameSelect.value = existingReal;
@@ -922,16 +1208,23 @@
             el.onboardingPairedNotice.textContent = `✓ จับคู่ไว้กับ: คุณ${existingReal} (เปลี่ยนได้หากไม่ถูกต้อง)`;
             el.onboardingPairedNotice.className = 'text-[11px] text-emerald-600 dark:text-emerald-400 font-medium block';
           } else {
-            el.onboardingPairedNotice.textContent = `⚠️ ยังไม่ได้จับคู่ชื่อจริง กรุณาเลือกชื่อจริงด้านล่าง`;
+            el.onboardingPairedNotice.textContent = `⚠️ กรุณาเลือกชื่อ-นามสกุลจริงของคุณด้านบนเพื่อยืนยันตัวตน`;
             el.onboardingPairedNotice.className = 'text-[11px] text-amber-600 dark:text-amber-400 font-medium block';
           }
         }
 
-        if (el.onboardingSubmitBtn) {
-          el.onboardingSubmitBtn.disabled = false;
-          el.onboardingSubmitBtn.className = 'w-full py-2.5 rounded-xl bg-coral-500 hover:bg-coral-600 text-white font-bold text-xs shadow-md shadow-coral-500/25 active:scale-95 transition-all cursor-pointer';
-          el.onboardingSubmitBtn.textContent = `🚀 เริ่มต้นดูตารางเวรของคุณ${chosenNick}`;
+        updateOnboardingButtonState();
+      });
+    }
+
+    if (el.onboardingRealNameSelect) {
+      el.onboardingRealNameSelect.addEventListener('change', () => {
+        const chosenReal = el.onboardingRealNameSelect.value;
+        if (el.onboardingPairedNotice && chosenReal) {
+          el.onboardingPairedNotice.textContent = `✓ พร้อมจับคู่กับ: คุณ${chosenReal}`;
+          el.onboardingPairedNotice.className = 'text-[11px] text-emerald-600 dark:text-emerald-400 font-medium block';
         }
+        updateOnboardingButtonState();
       });
     }
 
@@ -940,25 +1233,34 @@
         const nick = el.onboardingNicknameSelect ? el.onboardingNicknameSelect.value : '';
         const real = el.onboardingRealNameSelect ? el.onboardingRealNameSelect.value : '';
 
-        if (!nick) {
-          alert('กรุณาเลือกชื่อเล่นของคุณก่อนครับ');
+        if (!nick || !real) {
+          alert('กรุณาเลือกทั้งชื่อเล่นและชื่อ-นามสกุลจริงให้ครบถ้วนครับ');
           return;
         }
 
-        // Save real name pairing if selected
-        if (real) {
-          const currentMap = window.getNameMapping();
-          currentMap[nick] = real;
-          await CloudDB.saveNameMappings(currentMap);
-        }
+        el.onboardingSubmitBtn.disabled = true;
+        el.onboardingSubmitBtn.textContent = '⏳ กำลังบันทึกข้อมูล...';
 
-        // Save active user profile
-        switchUser(nick);
+        // 1. Save single pairing safely to Supabase without overwriting others
+        await CloudDB.saveSingleMapping(nick, real);
+
+        // 2. Persist active user locally
+        state.currentUser = nick;
+        localStorage.setItem('crh_active_user', nick);
         localStorage.setItem('crh_default_user_profile', nick);
         localStorage.setItem('crh_user_onboarded', 'true');
 
+        // 3. Log onboarding visit & fire instant push notification to Admin APK
+        await CloudDB.logVisit(nick, {
+          eventType: 'onboard_pair',
+          realName: real,
+          forceNotify: true
+        });
+
+        loadScheduleData();
+        renderAll();
         closeModalWithHistory(el.onboardingModal);
-        alert(`🎉 ยินดีต้อนรับคุณ ${nick}!\nระบบได้ตั้งค่าตารางเวรให้คุณเรียบร้อยแล้วครับ`);
+        showLiveToast(`ยินดีต้อนรับคุณ${nick}!`, `จับคู่กับ "${real}" เรียบร้อยแล้ว`, '🎉');
       });
     }
 
@@ -2227,7 +2529,7 @@
       el.saveMappingBtn.textContent = '💾 บันทึกขึ้นระบบกลาง (Cloud)';
     }
     if (el.resetMappingBtn) {
-      el.resetMappingBtn.style.display = 'block';
+      el.resetMappingBtn.style.display = state.isNativeAdmin ? 'block' : 'none';
     }
 
     window.NICKNAME_LIST.forEach(nickname => {
@@ -2277,64 +2579,206 @@
     });
   }
 
-  async function renderAdminDashboard() {
-    const isAdmin = state.isAdmin;
+  let lastSeenLiveLogId = null;
 
-    if (el.adminLockBadge) {
-      el.adminLockBadge.textContent = isAdmin ? '🛡️' : '🔒';
+  async function refreshAdminLiveStatus() {
+    if (!state.isNativeAdmin) return;
+    const summary = await CloudDB.getAnalyticsSummary();
+    updateAdminViewsFromData(summary, true);
+  }
+
+  function updateAdminViewsFromData(summary, isBackgroundPoll = false) {
+    const rows = summary.rows || [];
+    const cloudMap = summary.mappings || {};
+
+    // Check if a brand-new log arrived during live session
+    if (rows.length > 0 && rows[0].id) {
+      if (lastSeenLiveLogId !== null && rows[0].id > lastSeenLiveLogId) {
+        const newest = rows[0];
+        const actionTxt = newest.event_type === 'onboard_pair' ? 'เพิ่งจับคู่ชื่อเข้าใช้งานใหม่!' :
+          newest.event_type === 'update_pair' ? 'อัปเดตการจับคู่ชื่อ' : 'กำลังเปิดดูตารางเวร';
+        showLiveToast(
+          `คุณ${newest.active_user}${newest.real_name ? ' (' + newest.real_name + ')' : ''}`,
+          `${actionTxt} • ${newest.platform || 'เว็บ'}`,
+          newest.event_type === 'onboard_pair' ? '🎉' : '👀'
+        );
+      }
+      lastSeenLiveLogId = rows[0].id;
+    } else if (lastSeenLiveLogId === null) {
+      lastSeenLiveLogId = 0;
     }
 
-    if (!isAdmin) {
-      if (el.adminLockedView) el.adminLockedView.classList.remove('hidden');
-      if (el.adminUnlockedView) el.adminUnlockedView.classList.add('hidden');
-      if (el.adminPinInput) el.adminPinInput.value = '';
+    // Merge cloud mappings into local storage for Admin APK
+    if (summary.cloud) {
+      const merged = Object.assign({ 'เอ็ม': 'จุรีพร ผาบสุวรรณ์' }, cloudMap);
+      localStorage.setItem('crh_staff_name_map', JSON.stringify(merged));
+    }
+
+    // Group visits per staff person
+    const todayStr = new Date().toDateString();
+    const todayPeopleSet = new Set();
+    const personStats = new Map();
+
+    rows.forEach(r => {
+      const userKey = r.active_user || 'ไม่ระบุ';
+      const ts = r.created_at ? new Date(r.created_at) : null;
+      if (ts && ts.toDateString() === todayStr) {
+        todayPeopleSet.add(userKey);
+      }
+      if (!personStats.has(userKey)) {
+        personStats.set(userKey, {
+          nickname: userKey,
+          realName: r.real_name || cloudMap[userKey] || '',
+          platform: r.platform || '🌐 เว็บเบราว์เซอร์',
+          lastSeen: r.created_at || null,
+          views: 0,
+          paired: !!(r.real_name || cloudMap[userKey])
+        });
+      }
+      const p = personStats.get(userKey);
+      p.views += 1;
+      if (!p.realName && (r.real_name || cloudMap[userKey])) {
+        p.realName = r.real_name || cloudMap[userKey];
+        p.paired = true;
+      }
+      if ((!p.platform || p.platform === '🌐 เว็บเบราว์เซอร์') && r.platform) {
+        p.platform = r.platform;
+      }
+    });
+
+    // Also include anyone who paired in crh_name_mappings even if 0 visit rows
+    (summary.mappingRows || []).forEach(m => {
+      if (!m.nickname) return;
+      if (!personStats.has(m.nickname)) {
+        personStats.set(m.nickname, {
+          nickname: m.nickname,
+          realName: m.real_name || '',
+          platform: '🔗 จับคู่ชื่อแล้ว',
+          lastSeen: m.updated_at || null,
+          views: 1,
+          paired: !!m.real_name
+        });
+      }
+    });
+
+    const pairedNickCount = window.NICKNAME_LIST.filter(n => !!cloudMap[n]).length;
+    const totalViews = rows.length;
+    const todayCount = todayPeopleSet.size;
+
+    // Update Home Top Banner Summary
+    if (el.adminTopBarSummary) {
+      el.adminTopBarSummary.textContent = `จับคู่แล้ว ${pairedNickCount}/15 คน • เข้าใช้วันนี้ ${todayCount} คน • เปิดดู ${totalViews} ครั้ง`;
+    }
+
+    // If modal isn't open on admin tab during background poll, stop here
+    if (isBackgroundPoll && (!el.userModal || el.userModal.classList.contains('hidden') || state.activeUserModalTab !== 'admin')) {
       return;
     }
 
-    // Unlocked view
-    if (el.adminLockedView) el.adminLockedView.classList.add('hidden');
-    if (el.adminUnlockedView) el.adminUnlockedView.classList.remove('hidden');
-
-    // Load configs into inputs
-    const cfg = CloudDB.getConfig();
-    if (el.supabaseUrlInput && !el.supabaseUrlInput.value) el.supabaseUrlInput.value = cfg.url;
-    if (el.supabaseKeyInput && !el.supabaseKeyInput.value) el.supabaseKeyInput.value = cfg.key;
-
-    // Update cloud status badge
+    // Update Cloud Status Badge
     if (el.adminCloudStatusBadge) {
-      if (CloudDB.isConfigured()) {
-        el.adminCloudStatusBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20';
-        el.adminCloudStatusBadge.textContent = '☁️ ซิงค์ Cloud (Supabase) เรียบร้อย';
+      el.adminCloudStatusBadge.textContent = summary.cloud
+        ? 'ซิงค์ฐานข้อมูลกลางออนไลน์ (สด)'
+        : 'ออฟไลน์ (แสดงข้อมูลในเครื่อง)';
+    }
+
+    // Update 3 KPI Cards
+    if (el.adminTodayUsers) el.adminTodayUsers.textContent = todayCount;
+    if (el.adminUniqueUsers) el.adminUniqueUsers.textContent = pairedNickCount;
+    if (el.adminTotalViews) el.adminTotalViews.textContent = totalViews;
+
+    // 1. Render 15-Staff Roll Call Chips
+    if (el.adminRollCallGrid) {
+      el.adminRollCallGrid.innerHTML = '';
+      window.NICKNAME_LIST.forEach(nick => {
+        const real = cloudMap[nick] || '';
+        const hasVisited = personStats.has(nick);
+        const isDone = !!real || hasVisited;
+        const chip = document.createElement('span');
+        chip.className = isDone
+          ? 'px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 inline-flex items-center space-x-1'
+          : 'px-2.5 py-1 rounded-xl text-[11px] font-medium bg-slate-200/60 dark:bg-white/5 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-white/5 inline-flex items-center';
+        chip.title = real ? `${nick} = ${real}` : `${nick} (ยังไม่จับคู่)`;
+        chip.innerHTML = isDone ? `<span>✓</span><span>${nick}</span>` : `<span>${nick}</span>`;
+        el.adminRollCallGrid.appendChild(chip);
+      });
+    }
+
+    // 2. Render Per-Person Usage Cards (Sorted by most recent)
+    const peopleArr = Array.from(personStats.values()).sort((a, b) => {
+      const ta = a.lastSeen ? new Date(a.lastSeen).getTime() : 0;
+      const tb = b.lastSeen ? new Date(b.lastSeen).getTime() : 0;
+      return tb - ta;
+    });
+
+    if (el.adminActiveCountLabel) {
+      el.adminActiveCountLabel.textContent = `เข้าใช้แล้ว ${peopleArr.length} คน`;
+    }
+
+    if (el.adminPeopleCardsList) {
+      el.adminPeopleCardsList.innerHTML = '';
+      if (peopleArr.length === 0) {
+        el.adminPeopleCardsList.innerHTML = `
+          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-dashed border-slate-300 dark:border-white/10 text-center text-xs text-slate-400">
+            กำลังรอเจ้าหน้าที่เข้าจับคู่ชื่อและเปิดดูตารางเวร...
+          </div>
+        `;
       } else {
-        el.adminCloudStatusBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20';
-        el.adminCloudStatusBadge.textContent = '💾 โหมดเครื่องส่วนตัว (Local)';
+        peopleArr.forEach(p => {
+          const isOnlineNow = p.lastSeen && (Date.now() - new Date(p.lastSeen).getTime() < 5 * 60 * 1000);
+          const relTime = formatRelativeTime(p.lastSeen);
+          const card = document.createElement('div');
+          card.className = `p-3 rounded-2xl border transition-all flex items-center justify-between gap-2 ${
+            isOnlineNow
+              ? 'bg-emerald-500/10 border-emerald-500/30'
+              : 'bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10'
+          }`;
+          card.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center space-x-1.5">
+                <span class="w-2 h-2 rounded-full shrink-0 ${isOnlineNow ? 'bg-emerald-500 animate-pulse' : 'bg-sky-400'}"></span>
+                <span class="text-xs font-extrabold text-slate-900 dark:text-white truncate">คุณ${p.nickname}</span>
+                ${p.realName
+                  ? `<span class="text-[11px] font-semibold text-slate-500 dark:text-slate-300 truncate">• ${p.realName}</span>`
+                  : `<span class="text-[10px] text-amber-500 font-semibold">(ยังไม่จับคู่)</span>`}
+              </div>
+              <div class="flex items-center space-x-2 mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                <span>${p.platform}</span>
+                <span>•</span>
+                <span class="${isOnlineNow ? 'text-emerald-600 dark:text-emerald-400 font-bold' : ''}">
+                  ${isOnlineNow ? '🟢 กำลังดูอยู่ (' + relTime + ')' : relTime}
+                </span>
+              </div>
+            </div>
+            <div class="shrink-0 text-right">
+              <span class="px-2 py-1 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-[10px] font-extrabold text-slate-700 dark:text-slate-200">
+                ดู ${p.views} ครั้ง
+              </span>
+            </div>
+          `;
+          el.adminPeopleCardsList.appendChild(card);
+        });
       }
     }
 
-    // Fetch and display Analytics
-    const stats = await CloudDB.getAnalyticsSummary();
-    if (el.adminTotalViews) el.adminTotalViews.textContent = stats.totalViews;
-    if (el.adminUniqueUsers) el.adminUniqueUsers.textContent = stats.uniqueUsers;
-
-    // Render Recent Visitors
+    // 3. Render Detailed Timeline Logs
     if (el.adminRecentVisitorsList) {
       el.adminRecentVisitorsList.innerHTML = '';
-      if (!stats.recentLogs || stats.recentLogs.length === 0) {
+      if (rows.length === 0) {
         el.adminRecentVisitorsList.innerHTML = `<div class="text-[11px] text-slate-400 italic p-2 text-center">ยังไม่มีประวัติการเข้าชม</div>`;
       } else {
-        stats.recentLogs.forEach(log => {
+        rows.slice(0, 40).forEach(log => {
           const row = document.createElement('div');
-          row.className = 'p-2 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/5 flex items-center justify-between text-[11px]';
-          
-          const timeStr = log.created_at ? new Date(log.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-';
+          row.className = 'p-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200/70 dark:border-white/5 flex items-center justify-between text-[11px]';
+          const timeStr = log.created_at ? new Date(log.created_at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : '-';
           const dateStr = log.created_at ? new Date(log.created_at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : '';
-          
+          const badgeIcon = log.event_type === 'onboard_pair' ? '🎉' : log.event_type === 'update_pair' ? '🔗' : log.event_type === 'switch_user' ? '🔄' : '👀';
           row.innerHTML = `
-            <div class="flex items-center space-x-2">
-              <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-              <span class="font-bold text-slate-800 dark:text-slate-200">คุณ${log.active_user || 'ไม่ระบุ'}</span>
+            <div class="min-w-0 pr-2">
+              <span class="font-bold text-slate-800 dark:text-slate-200">${badgeIcon} คุณ${log.active_user || 'ไม่ระบุ'}</span>
+              ${log.platform ? `<span class="text-[10px] text-slate-400 ml-1">(${log.platform})</span>` : ''}
             </div>
-            <div class="text-slate-400 font-mono text-[10px]">
+            <div class="text-slate-400 font-mono text-[10px] shrink-0">
               ${dateStr} ${timeStr}
             </div>
           `;
@@ -2344,14 +2788,28 @@
     }
   }
 
+  async function renderAdminDashboard() {
+    if (!state.isNativeAdmin) return;
+    if (el.adminLockedView) el.adminLockedView.classList.add('hidden');
+    if (el.adminUnlockedView) el.adminUnlockedView.classList.remove('hidden');
+
+    const summary = await CloudDB.getAnalyticsSummary();
+    updateAdminViewsFromData(summary, false);
+  }
+
   async function saveNameMappingFromUI() {
     const selects = el.nameMappingTableContainer.querySelectorAll('.mapping-select');
-    const newMap = { "เอ็ม": "จุรีพร ผาบสุวรรณ์" };
+    const prevMap = window.getNameMapping();
+    const newMap = Object.assign({}, prevMap);
+    const changedPairs = [];
 
     selects.forEach(sel => {
       const nick = sel.dataset.nickname;
       const val = sel.value.trim();
       if (val) {
+        if (prevMap[nick] !== val) {
+          changedPairs.push({ nick, real: val });
+        }
         newMap[nick] = val;
       }
     });
@@ -2361,17 +2819,27 @@
     renderAll();
     renderUserModalContent();
 
+    if (changedPairs.length > 0 && !state.isNativeAdmin) {
+      const first = changedPairs[0];
+      const extra = changedPairs.length > 1 ? ` (และอีก ${changedPairs.length - 1} คน)` : '';
+      CloudDB.logVisit(first.nick, {
+        eventType: 'update_pair',
+        realName: first.real + extra,
+        forceNotify: true
+      });
+    }
+
     if (res.cloud) {
-      alert('🎉 บันทึกการจับคู่ชื่อขึ้นระบบกลางเรียบร้อยแล้ว!\nเพื่อนร่วมงานทุกคนจะเห็นชื่อเล่นที่จับคู่ตรงกันทันทีครับ');
+      showLiveToast('บันทึกการจับคู่ชื่อสำเร็จ!', 'ซิงค์ข้อมูลให้เพื่อนร่วมงานเห็นตรงกันแล้วครับ', '🎉');
     } else {
-      alert('💾 บันทึกในเครื่องเรียบร้อยแล้ว!\n(หากต้องการให้เพื่อนร่วมงานเห็นเหมือนกัน ให้เชื่อมต่อ Supabase ในแท็บ "สถิติ/แอดมิน" ครับ)');
+      showLiveToast('บันทึกในเครื่องแล้ว', 'กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต', '💾');
     }
   }
 
   function switchUser(identifier) {
     state.currentUser = identifier;
     localStorage.setItem('crh_active_user', identifier);
-    CloudDB.logVisit(identifier);
+    CloudDB.logVisit(identifier, { eventType: 'switch_user' });
     loadScheduleData();
     renderAll();
   }
