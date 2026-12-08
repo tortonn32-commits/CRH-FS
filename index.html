@@ -124,7 +124,7 @@
     </header>
 
     <!-- Month Switcher Segmented Control (iOS Liquid Glass) -->
-    <div class="liquid-glass-card p-2 mb-4 animate-fade-in-up stagger-1 flex items-center justify-between gap-2 shadow-xs">
+    <div class="liquid-glass-card p-2 mb-3 animate-fade-in-up stagger-1 flex items-center justify-between gap-2 shadow-xs">
       <div class="flex items-center space-x-1.5 pl-1.5 min-w-0">
         <span class="w-6 h-6 rounded-lg bg-rose-500/10 text-rose-500 dark:text-rose-400 flex items-center justify-center text-xs shrink-0">🗓️</span>
         <span class="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">รอบเดือน:</span>
@@ -138,6 +138,21 @@
         </button>
       </div>
     </div>
+
+    <!-- EXCLUSIVE ADMIN APK QUICK BAR (HIDDEN ON PUBLIC WEB) -->
+    <button id="adminTopBarBanner" type="button" class="hidden w-full mb-4 p-2.5 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-sky-500/15 to-indigo-500/15 border border-emerald-500/30 dark:border-emerald-400/25 flex items-center justify-between text-left transition-all active:scale-98 shadow-sm">
+      <div class="flex items-center space-x-2.5 min-w-0">
+        <span class="w-7 h-7 rounded-xl bg-emerald-500 text-white flex items-center justify-center text-xs font-bold shadow-sm shrink-0">🛡️</span>
+        <div class="min-w-0">
+          <div class="flex items-center space-x-1.5">
+            <span class="text-xs font-extrabold text-slate-900 dark:text-white">แอปแอดมินส่วนตัว</span>
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          </div>
+          <div id="adminTopBarSummary" class="text-[11px] text-slate-600 dark:text-slate-300 truncate">กำลังซิงค์ยอดผู้เข้าใช้งานสด...</div>
+        </div>
+      </div>
+      <span class="px-2.5 py-1 rounded-xl bg-emerald-500 text-white text-[11px] font-bold shrink-0 shadow-xs">ดูรายชื่อสด →</span>
+    </button>
 
     <!-- SECTION 1: TODAY & TOMORROW HERO CARDS -->
     <section class="space-y-3.5 mb-6 animate-fade-in-up stagger-1">
@@ -694,21 +709,21 @@
   </div>
 
   <!-- MODAL: USER SWITCH & NAME MATCHING MODAL (DUAL TAB) -->
-  <div id="userModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 hidden transition-opacity">
-    <div class="bg-white border border-slate-200 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl max-h-[90vh] flex flex-col">
+  <div id="userModal" class="fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4 hidden transition-opacity">
+    <div class="bg-white dark:bg-[#151824] border border-slate-200 dark:border-white/10 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl max-h-[92vh] flex flex-col">
       
       <!-- Modal Header -->
-      <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-3 shrink-0">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/10 mb-3 shrink-0">
         <div>
-          <h3 class="text-base font-bold text-slate-900">จัดการผู้ใช้งาน & จับคู่ชื่อ</h3>
-          <p class="text-xs text-slate-500">กลุ่มงานการเงินและบัญชี รพ.เชียงรายประชานุเคราะห์</p>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">จัดการผู้ใช้งาน & จับคู่ชื่อ</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">กลุ่มงานการเงินและบัญชี รพ.เชียงรายประชานุเคราะห์</p>
         </div>
-        <button id="closeUserModalBtn" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-xs font-bold transition-colors">
+        <button id="closeUserModalBtn" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 text-slate-600 dark:text-slate-300 flex items-center justify-center text-xs font-bold transition-colors">
           ✕
         </button>
       </div>
 
-      <!-- Tab Switcher (3 Tabs) -->
+      <!-- Tab Switcher (Public sees 2 tabs; Admin APK unlocks 3rd tab) -->
       <div class="flex rounded-xl bg-slate-100 dark:bg-white/5 p-1 mb-4 shrink-0 text-xs">
         <button id="tabSwitchUserBtn" class="flex-1 py-1.5 rounded-lg font-bold transition-all bg-white dark:bg-white/10 text-slate-900 dark:text-white shadow-sm">
           👤 สลับตาราง
@@ -716,9 +731,9 @@
         <button id="tabNameMappingBtn" class="flex-1 py-1.5 rounded-lg font-bold transition-all text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
           🔗 จับคู่ชื่อ
         </button>
-        <button id="tabAdminBtn" class="flex-1 py-1.5 rounded-lg font-bold transition-all text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white flex items-center justify-center space-x-1">
-          <span>⚙️ สถิติ/แอดมิน</span>
-          <span id="adminLockBadge" class="text-[10px]">🔒</span>
+        <button id="tabAdminBtn" class="hidden flex-1 py-1.5 rounded-lg font-bold transition-all text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white items-center justify-center space-x-1">
+          <span>🛡️ แอดมิน</span>
+          <span id="adminLockBadge" class="text-[10px]">🟢</span>
         </button>
       </div>
 
@@ -752,108 +767,118 @@
         </div>
       </div>
 
-      <!-- TAB 2 CONTENT: NAME MATCHING SETUP (ADMIN EDITABLE / STAFF READONLY) -->
+      <!-- TAB 2 CONTENT: NAME MATCHING SETUP -->
       <div id="tabContentNameMapping" class="space-y-3 overflow-y-auto flex-1 pr-1 hidden">
         
-        <!-- Admin Notice Banner -->
+        <!-- Notice Banner -->
         <div id="mappingAdminBanner" class="p-3 rounded-2xl border text-xs flex items-center justify-between transition-all">
-          <!-- Injected via JavaScript based on admin login state -->
+          <!-- Injected via JavaScript -->
         </div>
 
         <div id="nameMappingTableContainer" class="space-y-2.5">
           <!-- 15 Nicknames with Select dropdowns injected via JS -->
         </div>
 
-        <div id="mappingActionButtons" class="pt-3 border-t border-slate-100 dark:border-white/5 flex items-center justify-between">
-          <button id="resetMappingBtn" class="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
-            รีเซ็ตค่าเริ่มต้น
+        <div id="mappingActionButtons" class="pt-3 border-t border-slate-100 dark:border-white/5 flex items-center justify-end gap-2">
+          <button id="resetMappingBtn" class="hidden text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white mr-auto">
+            รีเซ็ตในเครื่อง
           </button>
           <button id="saveMappingBtn" class="px-4 py-2 rounded-xl bg-coral-500 hover:bg-coral-600 text-white font-bold text-xs shadow-md shadow-coral-500/20 active:scale-95 transition-all">
-            💾 บันทึกลงระบบกลาง (Cloud)
+            💾 บันทึกการจับคู่ชื่อ
           </button>
         </div>
       </div>
 
-      <!-- TAB 3 CONTENT: ADMIN DASHBOARD & LIVE ANALYTICS -->
+      <!-- TAB 3 CONTENT: EXCLUSIVE ADMIN APK DASHBOARD -->
       <div id="tabContentAdmin" class="space-y-3.5 overflow-y-auto flex-1 pr-1 hidden">
         
-        <!-- Section: If Locked (PIN Prompt) -->
-        <div id="adminLockedView" class="p-5 text-center space-y-3 bg-slate-50 dark:bg-white/5 rounded-2xl border border-slate-200 dark:border-white/5">
-          <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center text-2xl font-bold">
-            🔒
-          </div>
-          <div>
-            <h4 class="text-sm font-bold text-slate-900 dark:text-white">เข้าสู่ระบบผู้ดูแล (คนทำเว็บ)</h4>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">ระบุรหัส PIN เพื่อดูยอดสถิติผู้ใช้งาน และสิทธิ์แก้ไขฐานข้อมูล</p>
-          </div>
-          <div class="max-w-[200px] mx-auto space-y-2">
-            <input type="password" id="adminPinInput" maxlength="6" placeholder="ระบุรหัส PIN" class="w-full text-center px-3 py-2 text-sm font-bold tracking-widest rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-white/5 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-coral-500">
-            <button id="adminLoginBtn" class="w-full py-2 rounded-xl bg-coral-500 hover:bg-coral-600 text-white font-bold text-xs shadow-md shadow-coral-500/20 transition-all">
-              🔓 ปลดล็อคแอดมิน
+        <!-- Hidden fallback locked view -->
+        <div id="adminLockedView" class="hidden"></div>
+
+        <!-- Exclusive Admin Command Center -->
+        <div id="adminUnlockedView" class="space-y-3.5">
+          
+          <!-- Live Status & Refresh Bar -->
+          <div class="p-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between text-xs">
+            <div class="flex items-center space-x-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="adminCloudStatusBadge" class="font-bold text-emerald-700 dark:text-emerald-300">
+                ซิงค์ฐานข้อมูลกลางออนไลน์
+              </span>
+            </div>
+            <button id="refreshAnalyticsBtn" class="px-2.5 py-1 rounded-xl bg-white dark:bg-white/10 text-slate-800 dark:text-white font-bold text-[11px] shadow-xs active:scale-95 transition-all">
+              🔄 รีเฟรชสด
             </button>
           </div>
-        </div>
 
-        <!-- Section: If Unlocked (Dashboard Content) -->
-        <div id="adminUnlockedView" class="space-y-4 hidden">
-          
-          <!-- Top Stats Cards -->
-          <div class="grid grid-cols-2 gap-2">
-            <div class="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-900 dark:text-sky-300">
-              <div class="text-[10px] font-semibold uppercase tracking-wider text-sky-600 dark:text-sky-400">ยอดผู้เข้าชมทั้งหมด</div>
-              <div class="text-2xl font-bold mt-1"><span id="adminTotalViews">0</span> <span class="text-xs font-normal">ครั้ง</span></div>
+          <!-- 3 Clear Summary KPI Cards -->
+          <div class="grid grid-cols-3 gap-2">
+            <div class="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-center">
+              <div class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">เข้าใช้วันนี้</div>
+              <div class="text-xl font-extrabold text-slate-900 dark:text-white mt-0.5"><span id="adminTodayUsers">0</span></div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">คน</div>
             </div>
-            <div class="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-900 dark:text-emerald-300">
-              <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">ผู้ใช้งานจริง</div>
-              <div class="text-2xl font-bold mt-1"><span id="adminUniqueUsers">0</span> <span class="text-xs font-normal">คน/เครื่อง</span></div>
+            <div class="p-3 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-center">
+              <div class="text-[10px] font-bold text-sky-600 dark:text-sky-400">จับคู่ชื่อแล้ว</div>
+              <div class="text-xl font-extrabold text-slate-900 dark:text-white mt-0.5"><span id="adminUniqueUsers">0</span><span class="text-xs font-semibold text-slate-400">/15</span></div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">คนในแผนก</div>
+            </div>
+            <div class="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-center">
+              <div class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">เปิดดูตาราง</div>
+              <div class="text-xl font-extrabold text-slate-900 dark:text-white mt-0.5"><span id="adminTotalViews">0</span></div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">ครั้งรวม</div>
             </div>
           </div>
 
-          <!-- Cloud Database Status -->
-          <div class="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/5 text-xs flex items-center justify-between">
-            <div class="flex items-center space-x-2">
-              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span class="font-bold text-slate-800 dark:text-slate-200">สถานะระบบ Cloud:</span>
-            </div>
-            <span id="adminCloudStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300">
-              กำลังตรวจสอบ...
-            </span>
-          </div>
-
-          <!-- Recent Visitors Feed -->
-          <div class="space-y-2">
+          <!-- Section 1: 15-Staff Roll Call (Who paired vs Who hasn't entered) -->
+          <div class="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-2">
             <div class="flex items-center justify-between text-xs">
-              <span class="font-bold text-slate-800 dark:text-slate-200">ประวัติการเข้าใช้งานล่าสุด</span>
-              <button id="refreshAnalyticsBtn" class="text-[11px] text-sky-500 hover:underline">รีเฟรช 🔄</button>
+              <span class="font-extrabold text-slate-800 dark:text-white">📋 เช็คชื่อในแผนก (15 คน)</span>
+              <span class="text-[10px] text-slate-500 dark:text-slate-400">เขียว = เข้าจับคู่แล้ว</span>
             </div>
-            <div id="adminRecentVisitorsList" class="space-y-1.5 max-h-36 overflow-y-auto pr-1 text-xs">
-              <!-- Logs Injected via JS -->
+            <div id="adminRollCallGrid" class="flex flex-wrap gap-1.5">
+              <!-- Injected via JS -->
             </div>
           </div>
 
-          <!-- Supabase Cloud Connection Config -->
-          <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs space-y-2.5">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-slate-900 dark:text-white">⚡ เชื่อมต่อฐานข้อมูล Supabase (ฟรี)</span>
-              <span class="text-[10px] text-emerald-500 font-bold">แนะนำ</span>
+          <!-- Section 2: Per-Person Active Usage Cards (Easy to Read!) -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs px-0.5">
+              <span class="font-extrabold text-slate-800 dark:text-white">👥 รายชื่อผู้เข้าใช้งานจริง (เรียงตามล่าสุด)</span>
+              <span id="adminActiveCountLabel" class="text-[10px] font-bold text-sky-600 dark:text-sky-400">0 คน</span>
             </div>
-            <p class="text-[11px] text-slate-500 dark:text-slate-400">
-              หากต้องการให้ทุกคนเห็นชื่อตรงกันทันที สามารถใส่ URL และ Anon Key จาก Supabase ได้ที่นี่:
+            <div id="adminPeopleCardsList" class="space-y-2 max-h-60 overflow-y-auto pr-1">
+              <!-- Per-person summary cards injected via JS -->
+            </div>
+          </div>
+
+          <!-- Section 3: Collapsible Detailed Timeline Logs -->
+          <details class="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs">
+            <summary class="font-bold text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+              🕒 ดูไทม์ไลน์การกดเข้าใช้รายครั้ง (ละเอียด)
+            </summary>
+            <div id="adminRecentVisitorsList" class="space-y-1.5 max-h-44 overflow-y-auto pr-1 mt-2.5 text-xs">
+              <!-- Raw timeline logs injected via JS -->
+            </div>
+          </details>
+
+          <!-- Section 4: Exclusive Admin Actions (Push Test & Global Force Re-pair) -->
+          <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 space-y-2.5 text-xs">
+            <div class="font-extrabold text-slate-900 dark:text-white flex items-center space-x-1.5">
+              <span>🔔</span>
+              <span>ระบบแจ้งเตือนแอดมิน & จัดการระบบ</span>
+            </div>
+            <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+              แอปแอดมินเครื่องนี้เปิดรับการแจ้งเตือนเบื้องหลังอัตโนมัติ เมื่อคนอื่นจับคู่ชื่อหรือเปิดดูตาราง จะเด้งเตือนบนมือถือเครื่องนี้ทันที
             </p>
-            <div class="space-y-2">
-              <input type="text" id="supabaseUrlInput" placeholder="Project URL (เช่น https://xyz.supabase.co)" class="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-white/5 text-slate-900 dark:text-white">
-              <input type="password" id="supabaseKeyInput" placeholder="Anon Public Key" class="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-white/5 text-slate-900 dark:text-white">
-              <button id="saveSupabaseConfigBtn" class="w-full py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-white/10 dark:hover:bg-white/15 text-white font-bold text-xs transition-colors">
-                💾 บันทึกการเชื่อมต่อ Supabase
+            <div class="grid grid-cols-1 gap-2">
+              <button id="adminTestPushBtn" type="button" class="w-full py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs shadow-sm active:scale-95 transition-all">
+                🔔 ทดสอบเด้งแจ้งเตือนเข้าเครื่องฉันตอนนี้
+              </button>
+              <button id="adminResetAllBtn" type="button" class="w-full py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-600 dark:text-rose-300 font-bold text-xs active:scale-95 transition-all">
+                🔄 บังคับทุกคนจับคู่ชื่อใหม่ & ล้างสถิติเริ่มนับ 0 ใหม่
               </button>
             </div>
-          </div>
-
-          <!-- Admin Security & Exit -->
-          <div class="pt-2 flex items-center justify-end border-t border-slate-100 dark:border-white/5 text-xs">
-            <button id="adminLogoutBtn" class="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold transition-colors">
-              🚪 ออกจากระบบแอดมิน
-            </button>
           </div>
 
         </div>
@@ -991,9 +1016,12 @@
     </div>
   </nav>
 
+  <!-- Floating Live Toast Notification Container -->
+  <div id="liveToastContainer" class="fixed top-3 left-3 right-3 max-w-md mx-auto z-[70] space-y-2 pointer-events-none"></div>
+
   <!-- Scripts -->
   <!-- Core App Scripts with Cache-Buster for Instant Update -->
-  <script src="data.js?v=256912"></script>
-  <script src="app.js?v=256912"></script>
+  <script src="data.js?v=25691208"></script>
+  <script src="app.js?v=25691208"></script>
 </body>
 </html>
