@@ -502,10 +502,12 @@
       if (el.adminTopBarBanner) el.adminTopBarBanner.classList.add('hidden');
     }
 
-    // 0. Initialize active month (Supports 2569-11 and 2569-12)
+    // 0. Initialize active month (Supports 2569-11, 2569-12, and 2570-01)
     const savedMonth = localStorage.getItem('crh_active_month');
     const now = new Date();
-    const defaultMonth = (now.getMonth() === 11) ? '2569-12' : '2569-11';
+    const curYear = now.getFullYear();
+    const curMonth = now.getMonth();
+    const defaultMonth = (curYear >= 2027 && curMonth === 0) ? '2570-01' : (curMonth === 11 ? '2569-12' : '2569-11');
     state.currentMonthKey = (savedMonth && window.MONTHS_CONFIG && window.MONTHS_CONFIG[savedMonth]) ? savedMonth : defaultMonth;
     if (typeof window.switchMonth === 'function') {
       window.switchMonth(state.currentMonthKey);
@@ -574,6 +576,7 @@
     // Month Switcher Elements
     el.selectMonthNovBtn = document.getElementById('selectMonthNovBtn');
     el.selectMonthDecBtn = document.getElementById('selectMonthDecBtn');
+    el.selectMonthJanBtn = document.getElementById('selectMonthJanBtn');
     el.monthModalSubtitle = document.getElementById('monthModalSubtitle');
     el.summaryModalSubtitle = document.getElementById('summaryModalSubtitle');
     el.imageModalSubtitle = document.getElementById('imageModalSubtitle');
@@ -755,15 +758,16 @@
     const activeClass = 'bg-white dark:bg-white/20 text-rose-600 dark:text-white shadow-xs font-extrabold ring-1 ring-black/5 dark:ring-white/10';
     const inactiveClass = 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium';
 
-    if (el.selectMonthNovBtn && el.selectMonthDecBtn) {
-      if (state.currentMonthKey === '2569-11') {
-        el.selectMonthNovBtn.className = `month-tab-btn px-3 py-1.5 rounded-xl text-xs transition-all active:scale-95 ${activeClass}`;
-        el.selectMonthDecBtn.className = `month-tab-btn px-3 py-1.5 rounded-xl text-xs transition-all active:scale-95 ${inactiveClass}`;
-      } else {
-        el.selectMonthNovBtn.className = `month-tab-btn px-3 py-1.5 rounded-xl text-xs transition-all active:scale-95 ${inactiveClass}`;
-        el.selectMonthDecBtn.className = `month-tab-btn px-3 py-1.5 rounded-xl text-xs transition-all active:scale-95 ${activeClass}`;
-      }
-    }
+    const monthButtons = [
+      { key: '2569-11', btn: el.selectMonthNovBtn },
+      { key: '2569-12', btn: el.selectMonthDecBtn },
+      { key: '2570-01', btn: el.selectMonthJanBtn }
+    ];
+    monthButtons.forEach(({ key, btn }) => {
+      if (!btn) return;
+      const cls = (state.currentMonthKey === key) ? activeClass : inactiveClass;
+      btn.className = `month-tab-btn px-2.5 py-1.5 rounded-xl text-xs transition-all active:scale-95 ${cls}`;
+    });
 
     const cfg = window.APP_CONFIG;
     if (cfg) {
@@ -869,6 +873,9 @@
     }
     if (el.selectMonthDecBtn) {
       el.selectMonthDecBtn.addEventListener('click', () => changeActiveMonth('2569-12'));
+    }
+    if (el.selectMonthJanBtn) {
+      el.selectMonthJanBtn.addEventListener('click', () => changeActiveMonth('2570-01'));
     }
 
     // Dark / Light Mode Switcher
