@@ -391,3 +391,98 @@ function getStationLocation(pointName) {
   return pointName;
 }
 
+// ==========================================
+// CO-WORKER / SHIFT PARTNER FINDER (เพื่อนร่วมจุด / เวรคู่กับใคร)
+// ==========================================
+window.getDaytimeStationGroup = function(stationTitle) {
+  if (!stationTitle) return null;
+  if (stationTitle.includes("NO.9")) return { key: "NO9", label: "จุดเบอร์ 9" };
+  if (stationTitle.includes("เก็บเงิน 19") || stationTitle.includes("คิดชาร์ท 19")) return { key: "S19", label: "จุดเบอร์ 19" };
+  if (stationTitle.includes("เก็บเงิน 999") || stationTitle.includes("คิดชาร์ท 999")) return { key: "S999", label: "จุดเบอร์ 999" };
+  if (stationTitle.includes("OPD ชั้น 2") || stationTitle.includes("OPD ชั้น 3")) return { key: "OPD", label: "ตึก OPD" };
+  return null;
+};
+
+window.getDaytimeTeammates = function(date, stationTitle, myIdentifier, subInfo) {
+  const dayStations = window.ALL_DAILY_STATIONS && window.ALL_DAILY_STATIONS[date];
+  if (!dayStations || !stationTitle) return null;
+
+  const me = window.getResolvedStaff(myIdentifier);
+  const myNick = me.nickname || myIdentifier;
+
+  let effectiveStation = stationTitle;
+  let excludeNick = null;
+  if (stationTitle.includes("แทน บ่ายดึก") && subInfo && subInfo.targetStation) {
+    effectiveStation = subInfo.targetStation;
+    excludeNick = subInfo.nightShiftNickname || null;
+  }
+
+  const grp = window.getDaytimeStationGroup(effectiveStation);
+  if (!grp) return null;
+
+  const mates = [];
+  for (let nick in dayStations) {
+    const normNick = (nick === "แตงกวา") ? "แตง" : nick;
+    if (normNick === myNick || normNick === excludeNick) continue;
+    const st = dayStations[nick];
+    const otherGrp = window.getDaytimeStationGroup(st);
+    if (otherGrp && otherGrp.key === grp.key) {
+      // Check if this teammate is on night/afternoon shift and being substituted by someone else
+      if (subInfo && subInfo.nightShiftNickname && normNick === subInfo.nightShiftNickname && subInfo.substituteNickname && subInfo.substituteNickname !== myNick) {
+        mates.push({ nickname: subInfo.substituteNickname, station: st, isSub: true, replaced: normNick });
+      } else {
+        mates.push({ nickname: normNick, station: st, isSub: false });
+      }
+    }
+  }
+
+  if (mates.length === 0) return null;
+  return { groupLabel: grp.label, mates: mates };
+};
+
+window.getOtShiftGroup = function(otName) {
+  if (!otName) return "";
+  if (otName.includes("IPD") && otName.includes("เช้า")) return "IPD_MORNING";
+  if (otName.includes("IPD") && otName.includes("บ่าย")) return "IPD_AFTERNOON";
+  if (otName.includes("IPD") && otName.includes("ดึก")) return "IPD_NIGHT";
+  if (otName.includes("OPD") && otName.includes("บ่าย") && otName.includes("เบอร์ 9")) return "OPD_NO9_AFTERNOON";
+  if (otName.includes("OPD") && otName.includes("เช้า") && otName.includes("เบอร์ 9")) return "OPD_NO9_HOLIDAY_MORNING";
+  if (otName.includes("OPD") && otName.includes("19")) return "OPD_19";
+  if (otName.includes("เซ็นทรัล") && otName.includes("เช้า")) return "CENTRAL_MORNING";
+  if (otName.includes("เซ็นทรัล") && otName.includes("บ่าย")) return "CENTRAL_AFTERNOON";
+  return otName;
+};
+
+window.getOtTeammates = function(date, otName, myIdentifier) {
+  if (!window.ALL_STAFF_OT || !otName) return [];
+  const targetGroup = window.getOtShiftGroup(otName);
+  const me = window.getResolvedStaff(myIdentifier);
+  const myReal = me.realName || "";
+  const myNick = me.nickname || myIdentifier;
+
+  const matesMap = new Map();
+  for (let realName in window.ALL_STAFF_OT) {
+    if (realName === myReal) continue;
+    const otherStaff = window.getResolvedStaff(realName);
+    if (otherStaff.nickname && otherStaff.nickname === myNick) continue;
+
+    const list = window.ALL_STAFF_OT[realName]["" + date] || [];
+    for (let i = 0; i < list.length; i++) {
+      const ot = list[i];
+      if (window.getOtShiftGroup(ot.name) === targetGroup) {
+        if (!matesMap.has(realName)) {
+          matesMap.set(realName, {
+            name: otherStaff.nickname || otherStaff.shortName,
+            isPaired: !!otherStaff.nickname,
+            shift: ot.shift || ot.name
+          });
+        }
+        break;
+      }
+    }
+  }
+
+  return Array.from(matesMap.values());
+};
+
+
