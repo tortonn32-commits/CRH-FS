@@ -1448,7 +1448,7 @@
     if (!day) return;
 
     if (el.todayDateHeading) {
-      const monthShort = (window.APP_CONFIG && window.APP_CONFIG.monthName && window.APP_CONFIG.monthName.includes("ธันวาคม")) ? "ธ.ค." : "พ.ย.";
+      const monthShort = (window.APP_CONFIG && window.APP_CONFIG.monthShort) ? window.APP_CONFIG.monthShort : "ม.ค.";
       const yearBE = (window.APP_CONFIG && window.APP_CONFIG.yearBE) ? window.APP_CONFIG.yearBE : 2569;
       el.todayDateHeading.textContent = `วัน${day.dayName}ที่ ${day.date} ${monthShort} ${yearBE}`;
     }
@@ -1620,7 +1620,7 @@
     if (!day) return;
 
     if (el.tomorrowDateLabel) {
-      const monthShort = (window.APP_CONFIG && window.APP_CONFIG.monthName && window.APP_CONFIG.monthName.includes("ธันวาคม")) ? "ธ.ค." : "พ.ย.";
+      const monthShort = (window.APP_CONFIG && window.APP_CONFIG.monthShort) ? window.APP_CONFIG.monthShort : "ม.ค.";
       const yearBE = (window.APP_CONFIG && window.APP_CONFIG.yearBE) ? window.APP_CONFIG.yearBE : 2569;
       el.tomorrowDateLabel.textContent = `วัน${day.dayName}ที่ ${day.date} ${monthShort} ${yearBE}`;
     }
@@ -3131,7 +3131,7 @@
       `;
     }
 
-      const monthShort = (window.APP_CONFIG && window.APP_CONFIG.monthName && window.APP_CONFIG.monthName.includes("ธันวาคม")) ? "ธ.ค." : "พ.ย.";
+      const monthShort = (window.APP_CONFIG && window.APP_CONFIG.monthShort) ? window.APP_CONFIG.monthShort : "ม.ค.";
       const yearBE = (window.APP_CONFIG && window.APP_CONFIG.yearBE) ? window.APP_CONFIG.yearBE : 2569;
       el.dayDetailContent.innerHTML = `
       <div class="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
