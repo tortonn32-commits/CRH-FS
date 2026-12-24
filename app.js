@@ -1442,6 +1442,42 @@
     }
   }
 
+  // HELPER: RENDER CO-WORKER / SHIFT PARTNER CHIPS (NICKNAMES)
+  function renderDaytimeTeammatesHtml(date, stationTitle, subInfo, compact = false) {
+    if (typeof window.getDaytimeTeammates !== 'function' || !stationTitle) return '';
+    const info = window.getDaytimeTeammates(date, stationTitle, state.currentUser, subInfo);
+    if (!info || !info.mates || info.mates.length === 0) return '';
+
+    const chips = info.mates.map(m => {
+      const label = m.isSub ? `${m.nickname} (แทน${m.replaced})` : m.nickname;
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-lg bg-sky-500/15 dark:bg-sky-400/15 text-sky-700 dark:text-sky-200 border border-sky-500/25 font-bold ${compact ? 'text-[10px]' : 'text-[11px]'}">${label}</span>`;
+    }).join('');
+
+    return `
+      <div class="mt-2 flex flex-wrap items-center gap-1.5">
+        <span class="${compact ? 'text-[10px]' : 'text-[11px]'} font-semibold text-slate-500 dark:text-slate-400">👥 คู่${info.groupLabel}:</span>
+        ${chips}
+      </div>
+    `;
+  }
+
+  function renderOtTeammatesHtml(date, otName, compact = false) {
+    if (typeof window.getOtTeammates !== 'function' || !otName) return '';
+    const mates = window.getOtTeammates(date, otName, state.currentUser);
+    if (!mates || mates.length === 0) return '';
+
+    const chips = mates.map(m => {
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-lg bg-white/80 dark:bg-white/10 text-slate-800 dark:text-white border border-black/10 dark:border-white/15 font-bold ${compact ? 'text-[10px]' : 'text-[11px]'}">${m.name}</span>`;
+    }).join('');
+
+    return `
+      <div class="mt-2 pt-1.5 border-t border-black/5 dark:border-white/10 flex flex-wrap items-center gap-1.5 w-full">
+        <span class="${compact ? 'text-[10px]' : 'text-[11px]'} font-semibold opacity-80">👥 เวรคู่กับ:</span>
+        ${chips}
+      </div>
+    `;
+  }
+
   // TODAY CARD (LINEAR / APPLE HEALTH STYLE HERO COMPONENT)
   function renderTodayCard() {
     const day = state.scheduleList[state.selectedDate - 1];
@@ -1504,6 +1540,7 @@
           <div class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
             📍 ${targetLoc} ${replacedName ? `• (ไปแทน${replacedName})` : ''}
           </div>
+          ${renderDaytimeTeammatesHtml(day.date, day.regularDuty.title, sub)}
         `;
       } else if (sub && sub.isViewerNightShift) {
         // กรณีผู้ใช้อยู่เวรดึก/บ่าย (เช่น เอ็ม วันที่ 5) -> แจ้งว่ามีคนมาแทนที่จุดปกติ
@@ -1524,7 +1561,11 @@
         `;
       } else {
         el.todayStationTitle.textContent = day.regularDuty.title;
-        el.todayLocationDetail.textContent = day.regularDuty.location;
+        const matesHtml = renderDaytimeTeammatesHtml(day.date, day.regularDuty.title, sub);
+        el.todayLocationDetail.innerHTML = `
+          <div>${day.regularDuty.location}</div>
+          ${matesHtml}
+        `;
       }
     } else if (day.isDayOff) {
       if (todayRegularSectionLabel) todayRegularSectionLabel.textContent = 'เวลาปกติ';
@@ -1559,28 +1600,32 @@
       sortedDuties.forEach(ot => {
         const item = document.createElement('div');
         const isNight = ot.name.includes("ดึก") || ot.shiftTime === "กะดึก" || (ot.shift && ot.shift.includes("ดึก"));
-        item.className = `p-2.5 rounded-xl border flex items-center justify-between text-xs transition-colors ${
+        const otMatesHtml = renderOtTeammatesHtml(day.date, ot.name);
+        item.className = `p-2.5 rounded-xl border text-xs transition-colors ${
           isNight 
             ? 'bg-purple-500/10 dark:bg-purple-500/15 border-purple-500/25 text-purple-900 dark:text-purple-200' 
             : 'bg-amber-500/10 dark:bg-amber-500/10 border-amber-500/20 text-amber-900 dark:text-amber-200'
         }`;
         item.innerHTML = `
-          <div class="flex items-center space-x-2.5">
-            <span class="w-2 h-2 rounded-full ${isNight ? 'bg-purple-500 shadow-xs' : 'bg-amber-500 shadow-xs'} shrink-0"></span>
-            <div>
-              <div class="font-bold text-xs">${ot.name}</div>
-              <div class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                ${isNight ? 'เวรดึก (00:00 - 08:00 น.) • เข้างานเที่ยงคืน' : (ot.shiftTime || ot.category)}
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center space-x-2.5 min-w-0">
+              <span class="w-2 h-2 rounded-full ${isNight ? 'bg-purple-500 shadow-xs' : 'bg-amber-500 shadow-xs'} shrink-0"></span>
+              <div class="min-w-0">
+                <div class="font-bold text-xs">${ot.name}</div>
+                <div class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                  ${isNight ? 'เวรดึก (00:00 - 08:00 น.) • เข้างานเที่ยงคืน' : (ot.shiftTime || ot.category)}
+                </div>
               </div>
             </div>
+            <span class="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold ${
+              isNight 
+                ? 'bg-purple-600 text-white shadow-xs' 
+                : 'bg-white/80 dark:bg-white/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-white/10'
+            }">
+              ${isNight ? '★ ดึก' : 'ตามตาราง'}
+            </span>
           </div>
-          <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${
-            isNight 
-              ? 'bg-purple-600 text-white shadow-xs' 
-              : 'bg-white/80 dark:bg-white/10 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-white/10'
-          }">
-            ${isNight ? '★ ดึก' : 'ตามตาราง'}
-          </span>
+          ${otMatesHtml}
         `;
         el.todayShiftsContainer.appendChild(item);
       });
@@ -1666,7 +1711,8 @@
           el.tomorrowRegularLocation.textContent = `${day.regularDuty.location} • มีคนปฏิบัติแทน : ${subName} (เวรแทนบ่ายดึก)`;
         } else {
           el.tomorrowRegularStation.textContent = day.regularDuty.title;
-          el.tomorrowRegularLocation.textContent = day.regularDuty.location;
+          const tmMatesHtml = renderDaytimeTeammatesHtml(day.date, day.regularDuty.title, sub, true);
+          el.tomorrowRegularLocation.innerHTML = `<div>${day.regularDuty.location}</div>${tmMatesHtml}`;
         }
       } else if (day.isDayOff) {
         if (document.getElementById('tomorrowRegularSectionLabel')) {
@@ -1682,7 +1728,8 @@
         if (day.otDuties && day.otDuties.length > 0) {
           const dutyTitles = day.otDuties.map(d => d.name).join(' + ');
           el.tomorrowRegularStation.innerHTML = `<span class="text-amber-600 dark:text-amber-400 font-bold">${dutyTitles}</span>`;
-          el.tomorrowRegularLocation.textContent = 'เวรปฏิบัติงานวันหยุด';
+          const tmOtMatesHtml = renderOtTeammatesHtml(day.date, day.otDuties[0].name, true);
+          el.tomorrowRegularLocation.innerHTML = `<div>เวรปฏิบัติงานวันหยุด</div>${tmOtMatesHtml}`;
         } else {
           el.tomorrowRegularStation.textContent = 'วันหยุด';
           el.tomorrowRegularLocation.textContent = 'พักประจำสัปดาห์';
@@ -2996,11 +3043,13 @@
           `;
         }
 
+        const dayMatesHtml = (sub && sub.isViewerNightShift) ? '' : renderDaytimeTeammatesHtml(day.date, day.regularDuty.title, sub);
         return `
           <div class="p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/5">
             <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">เวลาปกติ</div>
             <div class="text-lg font-bold text-slate-900 dark:text-white mt-1">${day.regularDuty.title}</div>
             <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">${day.regularDuty.location}</div>
+            ${dayMatesHtml}
             ${subNoticeHtml}
           </div>
         `;
@@ -3028,27 +3077,34 @@
       }
       return duties.map(ot => {
         const isNight = ot.name.includes("ดึก") || ot.shiftTime === "กะดึก" || (ot.shift && ot.shift.includes("ดึก"));
+        const otMatesHtml = renderOtTeammatesHtml(day.date, ot.name);
         if (isNight) {
           return `
-            <div class="p-3.5 rounded-2xl bg-purple-500/10 dark:bg-purple-500/15 border border-purple-500/25 text-purple-900 dark:text-purple-200 flex items-center justify-between">
-              <div class="flex items-center space-x-2.5">
-                <span class="text-lg">🌙</span>
-                <div>
-                  <div class="text-base font-bold text-purple-900 dark:text-purple-100">${ot.name}</div>
-                  <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">เวรดึก (00:00 - 08:00 น.) • เข้างานเที่ยงคืน</div>
+            <div class="p-3.5 rounded-2xl bg-purple-500/10 dark:bg-purple-500/15 border border-purple-500/25 text-purple-900 dark:text-purple-200">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center space-x-2.5">
+                  <span class="text-lg">🌙</span>
+                  <div>
+                    <div class="text-base font-bold text-purple-900 dark:text-purple-100">${ot.name}</div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">เวรดึก (00:00 - 08:00 น.) • เข้างานเที่ยงคืน</div>
+                  </div>
                 </div>
+                <span class="shrink-0 px-2.5 py-1 rounded-lg bg-purple-600 text-white font-bold text-xs shadow-xs">★ ไฮไลท์</span>
               </div>
-              <span class="px-2.5 py-1 rounded-lg bg-purple-600 text-white font-bold text-xs shadow-xs">★ ไฮไลท์</span>
+              ${otMatesHtml}
             </div>
           `;
         } else {
           return `
-            <div class="p-3.5 rounded-2xl bg-amber-500/10 dark:bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200 flex items-center justify-between text-xs">
-              <div>
-                <div class="font-bold text-sm text-amber-950 dark:text-amber-200">${ot.name}</div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">${ot.shiftTime || ot.category || (ot.name.includes("บ่าย") ? 'เวรบ่าย 16:00 - 24:00 น.' : 'เวรนอกเวลา')}</div>
+            <div class="p-3.5 rounded-2xl bg-amber-500/10 dark:bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-bold text-sm text-amber-950 dark:text-amber-200">${ot.name}</div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-medium">${ot.shiftTime || ot.category || (ot.name.includes("บ่าย") ? 'เวรบ่าย 16:00 - 24:00 น.' : 'เวรนอกเวลา')}</div>
+                </div>
+                <span class="shrink-0 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-white/10 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-white/10 font-bold text-xs shadow-xs">ตามตาราง</span>
               </div>
-              <span class="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-white/10 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-white/10 font-bold text-xs shadow-xs">ตามตาราง</span>
+              ${otMatesHtml}
             </div>
           `;
         }
