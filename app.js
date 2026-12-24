@@ -1171,66 +1171,24 @@
       el.closeUploadModalBtn.addEventListener('click', () => closeModalWithHistory(el.uploadExcelModal));
     }
 
-    // First-Time Onboarding Modal Events (Requires BOTH Nickname & Real Name Pairing)
+    // First-Time Onboarding Modal Events (Simple 1-Step Name Selection Only)
     function updateOnboardingButtonState() {
       const chosenNick = el.onboardingNicknameSelect ? el.onboardingNicknameSelect.value : '';
-      const chosenReal = el.onboardingRealNameSelect ? el.onboardingRealNameSelect.value : '';
       if (!el.onboardingSubmitBtn) return;
 
       if (!chosenNick) {
         el.onboardingSubmitBtn.disabled = true;
         el.onboardingSubmitBtn.className = 'w-full py-2.5 rounded-xl bg-slate-200 dark:bg-white/10 text-slate-400 dark:text-slate-500 font-bold text-xs cursor-not-allowed transition-all';
-        el.onboardingSubmitBtn.textContent = '1. กรุณาเลือกชื่อเล่นของคุณก่อน';
-      } else if (!chosenReal) {
-        el.onboardingSubmitBtn.disabled = true;
-        el.onboardingSubmitBtn.className = 'w-full py-2.5 rounded-xl bg-slate-200 dark:bg-white/10 text-slate-400 dark:text-slate-500 font-bold text-xs cursor-not-allowed transition-all';
-        el.onboardingSubmitBtn.textContent = '2. กรุณาเลือกชื่อ-นามสกุลจริงเพื่อจับคู่';
+        el.onboardingSubmitBtn.textContent = 'กรุณาเลือกชื่อของคุณก่อน';
       } else {
         el.onboardingSubmitBtn.disabled = false;
         el.onboardingSubmitBtn.className = 'w-full py-2.5 rounded-xl bg-coral-500 hover:bg-coral-600 text-white font-bold text-xs shadow-md shadow-coral-500/25 active:scale-95 transition-all cursor-pointer';
-        el.onboardingSubmitBtn.textContent = `🚀 ยืนยันจับคู่ชื่อ & ดูตารางเวรคุณ${chosenNick}`;
+        el.onboardingSubmitBtn.textContent = `🚀 เข้าดูตารางเวรคุณ${chosenNick}`;
       }
     }
 
     if (el.onboardingNicknameSelect) {
       el.onboardingNicknameSelect.addEventListener('change', () => {
-        const chosenNick = el.onboardingNicknameSelect.value;
-        if (!chosenNick) {
-          if (el.onboardingRealNameSection) el.onboardingRealNameSection.classList.add('hidden');
-          updateOnboardingButtonState();
-          return;
-        }
-
-        if (el.onboardingRealNameSection) el.onboardingRealNameSection.classList.remove('hidden');
-
-        const currentMap = window.getNameMapping();
-        const existingReal = currentMap[chosenNick] || (chosenNick === 'เอ็ม' ? 'จุรีพร ผาบสุวรรณ์' : '');
-
-        if (el.onboardingRealNameSelect) {
-          el.onboardingRealNameSelect.value = existingReal;
-        }
-
-        if (el.onboardingPairedNotice) {
-          if (existingReal) {
-            el.onboardingPairedNotice.textContent = `✓ จับคู่ไว้กับ: คุณ${existingReal} (เปลี่ยนได้หากไม่ถูกต้อง)`;
-            el.onboardingPairedNotice.className = 'text-[11px] text-emerald-600 dark:text-emerald-400 font-medium block';
-          } else {
-            el.onboardingPairedNotice.textContent = `⚠️ กรุณาเลือกชื่อ-นามสกุลจริงของคุณด้านบนเพื่อยืนยันตัวตน`;
-            el.onboardingPairedNotice.className = 'text-[11px] text-amber-600 dark:text-amber-400 font-medium block';
-          }
-        }
-
-        updateOnboardingButtonState();
-      });
-    }
-
-    if (el.onboardingRealNameSelect) {
-      el.onboardingRealNameSelect.addEventListener('change', () => {
-        const chosenReal = el.onboardingRealNameSelect.value;
-        if (el.onboardingPairedNotice && chosenReal) {
-          el.onboardingPairedNotice.textContent = `✓ พร้อมจับคู่กับ: คุณ${chosenReal}`;
-          el.onboardingPairedNotice.className = 'text-[11px] text-emerald-600 dark:text-emerald-400 font-medium block';
-        }
         updateOnboardingButtonState();
       });
     }
@@ -1238,36 +1196,34 @@
     if (el.onboardingSubmitBtn) {
       el.onboardingSubmitBtn.addEventListener('click', async () => {
         const nick = el.onboardingNicknameSelect ? el.onboardingNicknameSelect.value : '';
-        const real = el.onboardingRealNameSelect ? el.onboardingRealNameSelect.value : '';
-
-        if (!nick || !real) {
-          alert('กรุณาเลือกทั้งชื่อเล่นและชื่อ-นามสกุลจริงให้ครบถ้วนครับ');
+        if (!nick) {
+          alert('กรุณาเลือกชื่อของคุณก่อนครับ');
           return;
         }
 
         el.onboardingSubmitBtn.disabled = true;
-        el.onboardingSubmitBtn.textContent = '⏳ กำลังบันทึกข้อมูล...';
+        el.onboardingSubmitBtn.textContent = '⏳ กำลังเปิดตารางเวร...';
 
-        // 1. Save single pairing safely to Supabase without overwriting others
-        await CloudDB.saveSingleMapping(nick, real);
+        const currentMap = window.getNameMapping();
+        const pairedReal = currentMap[nick] || (nick === 'เอ็ม' ? 'จุรีพร ผาบสุวรรณ์' : '');
 
-        // 2. Persist active user locally
+        // Persist active user locally
         state.currentUser = nick;
         localStorage.setItem('crh_active_user', nick);
         localStorage.setItem('crh_default_user_profile', nick);
         localStorage.setItem('crh_user_onboarded', 'true');
 
-        // 3. Log onboarding visit & fire instant push notification to Admin APK
+        // Log onboarding visit & notify Admin APK
         await CloudDB.logVisit(nick, {
           eventType: 'onboard_pair',
-          realName: real,
+          realName: pairedReal,
           forceNotify: true
         });
 
         loadScheduleData();
         renderAll();
         closeModalWithHistory(el.onboardingModal);
-        showLiveToast(`ยินดีต้อนรับคุณ${nick}!`, `จับคู่กับ "${real}" เรียบร้อยแล้ว`, '🎉');
+        showLiveToast(`ยินดีต้อนรับคุณ${nick}!`, 'ตั้งค่าตารางเวรของคุณเรียบร้อยแล้วครับ', '🎉');
       });
     }
 
@@ -2389,13 +2345,13 @@
   function showOnboardingModal() {
     if (!el.onboardingModal) return;
 
-    // Populate nicknames
+    // Populate names (Simple 1-step dropdown)
     if (el.onboardingNicknameSelect) {
-      let nickHtml = `<option value="" class="bg-white dark:bg-[#131b26] text-slate-900 dark:text-slate-100">-- กรุณาเลือกชื่อเล่นของคุณ --</option>`;
+      let nickHtml = `<option value="" class="bg-white dark:bg-[#131b26] text-slate-900 dark:text-slate-100">-- กรุณาเลือกชื่อของคุณ --</option>`;
       const currentMap = window.getNameMapping();
       window.NICKNAME_LIST.forEach(nick => {
-        const paired = currentMap[nick] ? `(จับคู่: คุณ${currentMap[nick]})` : `(ยังไม่จับคู่)`;
-        nickHtml += `<option value="${nick}" class="bg-white dark:bg-[#131b26] text-slate-900 dark:text-slate-100">คุณ${nick} ${paired}</option>`;
+        const realLabel = currentMap[nick] ? ` (${currentMap[nick]})` : '';
+        nickHtml += `<option value="${nick}" class="bg-white dark:bg-[#131b26] text-slate-900 dark:text-slate-100">คุณ${nick}${realLabel}</option>`;
       });
       el.onboardingNicknameSelect.innerHTML = nickHtml;
     }
