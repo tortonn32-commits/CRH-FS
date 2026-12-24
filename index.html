@@ -928,36 +928,27 @@
       <!-- Content: Select Profile & Match Real Name -->
       <div class="space-y-4 py-4 overflow-y-auto flex-1 pr-1">
         
-        <!-- Step 1: Select Nickname -->
+        <!-- Step 1: Select Name Only -->
         <div class="space-y-1.5">
           <label class="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center space-x-1.5">
-            <span class="w-4 h-4 rounded-full bg-coral-500 text-white text-[10px] font-bold flex items-center justify-center">1</span>
-            <span>คุณคือเจ้าหน้าที่ท่านใด? (เลือกชื่อเล่น):</span>
+            <span>👤</span>
+            <span>คุณชื่ออะไร? (เลือกชื่อของคุณ):</span>
           </label>
-          <select id="onboardingNicknameSelect" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-coral-500">
-            <option value="" class="bg-white dark:bg-[#161622] text-slate-900 dark:text-slate-100">-- กรุณาเลือกชื่อเล่นของคุณ --</option>
+          <select id="onboardingNicknameSelect" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-white/10 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-coral-500">
+            <option value="" class="bg-white dark:bg-[#161622] text-slate-900 dark:text-slate-100">-- กรุณาเลือกชื่อของคุณ --</option>
             <!-- Injected via JS -->
           </select>
         </div>
 
-        <!-- Step 2: Match Real Name -->
-        <div id="onboardingRealNameSection" class="space-y-1.5 hidden">
-          <label class="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center space-x-1.5">
-            <span class="w-4 h-4 rounded-full bg-sky-500 text-white text-[10px] font-bold flex items-center justify-center">2</span>
-            <span>จับคู่กับชื่อจริงของคุณ (ในตาราง Excel):</span>
-          </label>
-          <select id="onboardingRealNameSelect" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-white/10 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500">
-            <option value="" class="bg-white dark:bg-[#161622] text-slate-900 dark:text-slate-100">-- เลือกชื่อ-นามสกุลจริง --</option>
-            <!-- Injected via JS -->
-          </select>
-          <p id="onboardingPairedNotice" class="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium hidden">
-            ✓ ชื่อนี้ถูกจับคู่แล้ว
-          </p>
+        <!-- Step 2: Hidden (No longer required for new users) -->
+        <div id="onboardingRealNameSection" class="hidden">
+          <select id="onboardingRealNameSelect" class="hidden"></select>
+          <p id="onboardingPairedNotice" class="hidden"></p>
         </div>
 
         <!-- Info Card -->
         <div class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-300 text-[11px] leading-relaxed">
-          💡 <strong>หมายเหตุ:</strong> ระบบจะจดจำชื่อของคุณไว้ เมื่อเปิดใช้งานครั้งต่อไป จะแสดงตารางของคุณทันที และข้อมูลการจับคู่ชื่อจะ sync ไปยังทุกคนครับ
+          💡 <strong>หมายเหตุ:</strong> ระบบจะจดจำชื่อของคุณไว้ เมื่อเปิดใช้งานครั้งต่อไปจะแสดงตารางเวรของคุณทันทีครับ
         </div>
 
       </div>
@@ -1024,7 +1015,7 @@
 
   <!-- Scripts -->
   <!-- Core App Scripts with Cache-Buster for Instant Update -->
-  <script src="data.js?v=25700102"></script>
-  <script src="app.js?v=25700102"></script>
+  <script src="data.js?v=25700103"></script>
+  <script src="app.js?v=25700103"></script>
 </body>
 </html>
